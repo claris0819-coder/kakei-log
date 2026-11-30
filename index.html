@@ -4,224 +4,274 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Kakei-Log</title>
-<meta name="theme-color" content="#1B2030">
+<meta name="theme-color" content="#3D5AFE">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Kakei-Log">
-<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" type="image/png" href="icon-192.png">
 <link rel="manifest" href="manifest.webmanifest">
 <style>
-  :root {
-    --navy: #1B2030;
-    --blue: #3457D5;
-    --blue-soft: #E8ECFC;
-    --gray-soft: #ECEDF4;
-    --border: #DFE2EA;
-    --white: #FFFFFF;
-    --muted: #8A90A3;
-    --good: #21935E;
-    --good-soft: #E3F5EC;
-    --warn: #A4700A;
-    --warn-soft: #FBF0DC;
-    --bad: #C43D34;
-    --bad-soft: #FBE7E5;
+  :root, html[data-theme="dark"] {
+    --bg: #0E0F13; --white: #1B1C22; --gray-soft: #26272F; --border: #2D2F38; --track: #34363F;
+    --navy: #F5F6F9; --muted: #9093A1; --blue: #3D5AFE; --blue2: #2B45E0; --blue-soft: rgba(61,90,254,.22);
+    --good: #4ADE80; --good-soft: rgba(74,222,128,.14); --warn: #FBBF24; --warn-soft: rgba(251,191,36,.14);
+    --bad: #F87171; --bad-soft: rgba(248,113,113,.14); --tab-on: #8296FF;
+    --shadow: 0 10px 30px rgba(0,0,0,.35); --dim: rgba(5,6,10,.62);
   }
-  * { box-sizing: border-box; }
+  html[data-theme="light"] {
+    --bg: #F2F3F8; --white: #FFFFFF; --gray-soft: #EEF0F6; --border: #E7E9F1; --track: #E2E5EE;
+    --navy: #15161B; --muted: #7C8090; --blue-soft: rgba(61,90,254,.12);
+    --good: #16A34A; --good-soft: #E3F5EC; --warn: #B45309; --warn-soft: #FBF0DC;
+    --bad: #DC2626; --bad-soft: #FBE7E5; --tab-on: #3D5AFE;
+    --shadow: 0 10px 30px rgba(40,50,110,.14); --dim: rgba(20,24,50,.38);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
   html, body {
     margin: 0; padding: 0;
-    font-family: -apple-system, "Hiragino Sans", "Yu Gothic", "Meiryo", "Segoe UI", sans-serif;
-    color: var(--navy);
-    background: var(--gray-soft);
+    font-family: "Hiragino Sans", -apple-system, "Yu Gothic", "Meiryo", "Segoe UI", sans-serif;
+    font-weight: 400; color: var(--navy); background: var(--bg);
   }
-  header {
-    background: var(--navy);
-    color: #fff;
-    padding: 14px 16px;
-    padding-top: calc(14px + env(safe-area-inset-top));
-  }
-  header { display: flex; align-items: center; justify-content: space-between; }
-  header h1 { font-size: 16px; margin: 0; font-weight: 700; }
-  body.space-personal header { background: #0F5C4D; }
-  .space-switch { display: inline-flex; border: 1px solid rgba(255,255,255,0.45); border-radius: 6px; overflow: hidden; }
-  .space-switch[hidden] { display: none; }
-  .space-switch button { background: transparent; color: #fff; border: none; padding: 5px 12px; font-size: 12px; font-weight: 700; }
-  .space-switch button.active { background: #fff; color: var(--navy); }
-  main { padding: 14px; max-width: 480px; margin: 0 auto; padding-bottom: 60px; }
-  .card {
-    background: var(--white);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 16px;
-    margin-bottom: 14px;
-  }
-  .card h2 { font-size: 13px; margin: 0 0 10px 0; font-weight: 700; color: var(--muted); }
-  .kpi-row { display: flex; gap: 8px; }
-  .kpi { flex: 1; text-align: center; }
-  .kpi .label { font-size: 11px; color: var(--muted); }
-  .kpi .value { font-size: 18px; font-weight: 700; margin-top: 2px; }
-  .kpi .value.bad { color: var(--bad); }
-  .kpi .value.good { color: var(--good); }
-  .field { margin-bottom: 12px; }
-  .field label { display: block; font-size: 12px; font-weight: 700; color: var(--muted); margin-bottom: 4px; }
+  body.sheet-open { overflow: hidden; }
+  .num { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
+  svg.i { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  button { font-family: inherit; color: inherit; }
+  main { max-width: 480px; margin: 0 auto; padding-bottom: calc(118px + env(safe-area-inset-bottom)); min-height: 100vh; }
+  .pad { padding: 0 16px; }
+
+  /* 上の青い見出し */
+  .hero { position: relative; color: #fff; padding: calc(16px + env(safe-area-inset-top)) 22px 62px; overflow: hidden; background:
+      radial-gradient(circle at 14% 64%, rgba(255,255,255,.09) 0 46px, transparent 47px),
+      radial-gradient(circle at 88% 28%, rgba(255,255,255,.07) 0 72px, transparent 73px),
+      linear-gradient(160deg, #4C68FF 0%, var(--blue) 45%, var(--blue2) 100%); }
+  body.space-personal .hero { background:
+      radial-gradient(circle at 14% 64%, rgba(255,255,255,.09) 0 46px, transparent 47px),
+      radial-gradient(circle at 88% 28%, rgba(255,255,255,.07) 0 72px, transparent 73px),
+      linear-gradient(160deg, #1FA58A 0%, #128A72 45%, #0F6E5C 100%); }
+  .hero.short { padding-bottom: 26px; }
+  .hero.title { padding-bottom: 22px; }
+  .hero.title h1 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: .04em; }
+  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .toprow .right { display: flex; gap: 8px; }
+  .pill-select { -webkit-appearance: none; appearance: none; width: auto; border: 0; background: rgba(255,255,255,.16); color: #fff; border-radius: 999px;
+    padding: 8px 30px 8px 14px; font-size: 14px; font-weight: 600; font-family: system-ui, -apple-system, sans-serif;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat; background-position: right 11px center; }
+  .pill-select option { color: #15161B; }
+  .round-btn { position: relative; width: 40px; height: 40px; border-radius: 50%; border: 0; background: rgba(255,255,255,.16); color: #fff; display: grid; place-items: center; padding: 0; }
+  .round-btn:disabled { opacity: .5; }
+  .round-btn .dot { position: absolute; top: 8px; right: 9px; width: 9px; height: 9px; border-radius: 50%; background: #FBBF24; border: 2px solid var(--blue); }
+  .hero .cap { text-align: center; margin-top: 22px; font-size: 12px; letter-spacing: .18em; opacity: .8; }
+  .hero .big { text-align: center; font-size: 52px; font-weight: 600; line-height: 1.1; margin-top: 6px; }
+  .hero.short .big { font-size: 42px; }
+  .hero .big small { font-size: 26px; font-weight: 300; margin-right: 4px; opacity: .85; }
+  .hero .big.neg { color: #FFD2D2; }
+  .hbar { height: 6px; border-radius: 3px; background: rgba(255,255,255,.22); margin: 18px 28px 0; overflow: hidden; }
+  .hbar i { display: block; height: 100%; border-radius: 3px; background: #fff; }
+  .hero .sub { display: flex; justify-content: space-between; margin: 8px 28px 0; font-size: 12px; opacity: .85; }
+  .hero .chg { display: flex; justify-content: center; margin-top: 10px; }
+  .hero .chg > span { display: inline-flex; align-items: center; gap: 5px; background: rgba(255,255,255,.18); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
+  .hero .saved { text-align: center; font-size: 11px; opacity: .7; margin-top: 10px; }
+  .spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70px; pointer-events: none; }
+
+  .quick { position: relative; margin: -44px 16px 0; background: var(--white); border-radius: 22px; display: flex; padding: 14px 4px; box-shadow: var(--shadow); z-index: 2; }
+  .quick > * { flex: 1; display: flex; align-items: center; justify-content: center; gap: 9px; border: 0; border-right: 1px solid var(--border); background: none; padding: 0 4px; text-align: left; }
+  .quick > *:last-child { border-right: 0; }
+  .qi { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none; }
+  .quick .v { font-size: 16px; font-weight: 600; line-height: 1.15; }
+  .quick .l { font-size: 10px; color: var(--muted); letter-spacing: .04em; }
+
+  .section-label { font-size: 12px; color: var(--muted); letter-spacing: .08em; margin: 20px 22px 8px; display: flex; justify-content: space-between; align-items: baseline; }
+  .card { background: var(--white); border-radius: 22px; padding: 16px; margin: 14px 16px 0; box-shadow: var(--shadow); }
+  .card h2 { font-size: 12px; margin: 0 0 10px 0; font-weight: 600; color: var(--muted); letter-spacing: .06em; }
+  .list { background: var(--white); border-radius: 22px; padding: 2px 14px; margin: 14px 16px 0; box-shadow: var(--shadow); }
+  .cic { border-radius: 50%; display: grid; place-items: center; flex: none; }
+  .brow { display: grid; grid-template-columns: 48px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+  .list > .brow:last-child, .list > .lrow:last-child { border-bottom: 0; }
+  .ring { position: relative; width: 48px; height: 48px; }
+  .ring svg.r { position: absolute; inset: 0; transform: rotate(-90deg); }
+  .ring .cic { position: absolute; inset: 6px; }
+  .brow .nm { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  .brow .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+  .over { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; margin-right: 5px; vertical-align: 2px; }
+  .bdetail { padding: 4px 0 14px 60px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .list > .bdetail:last-child { border-bottom: 0; }
+  .bdetail .line { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
+  .bdetail .line b { color: var(--navy); font-weight: 600; }
+  .bdetail .box { background: var(--gray-soft); border-radius: 14px; padding: 10px 12px; margin-top: 8px; }
+  .lrow { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
+  .lrow.tap { cursor: pointer; }
+  .lrow .cic { width: 40px; height: 40px; }
+  .lrow .cic.sq { border-radius: 13px; }
+  .lrow .t1 { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+  .lrow .t2 { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 7px; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .lrow .am { font-size: 16px; font-weight: 600; text-align: right; white-space: nowrap; }
+  .tag { display: inline-flex; align-items: center; gap: 3px; background: var(--warn-soft); color: var(--warn); border-radius: 6px; padding: 1px 6px; font-weight: 600; }
+  .tag.done { background: var(--gray-soft); color: var(--muted); }
+  .day { display: flex; justify-content: space-between; align-items: baseline; margin: 18px 24px -6px; font-size: 12px; color: var(--muted); letter-spacing: .04em; }
+  .day b { font-size: 13px; color: var(--navy); font-weight: 600; }
+  .filters { display: flex; gap: 8px; overflow-x: auto; padding: 14px 16px 2px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .filters::-webkit-scrollbar { display: none; }
+  .fchip { flex: none; display: flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px; border: 0; background: var(--white); font-size: 13px; font-weight: 600; box-shadow: var(--shadow); }
+  .fchip.on { background: var(--blue); color: #fff; }
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 16px 0; }
+  .tile2 { background: var(--white); border-radius: 18px; padding: 13px 14px; box-shadow: var(--shadow); }
+  .tile2 .h { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .tile2 .h .qi { width: 28px; height: 28px; border-radius: 9px; }
+  .tile2 .v { font-size: 20px; font-weight: 600; margin-top: 8px; }
+  .empty-note { font-size: 13px; color: var(--muted); padding: 14px 0; text-align: center; }
+
+  /* 下のタブ */
+  .tabbar { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 68px;
+    background: var(--white); border-radius: 22px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 30; box-shadow: var(--shadow); }
+  .tabbar[hidden] { display: none; }
+  .tabbar button { background: none; border: 0; height: 100%; display: grid; place-items: center; color: var(--muted); padding: 0; }
+  .tabbar button.active { color: var(--tab-on); }
+  .tabbar button.add { justify-self: center; width: 62px; height: 62px; border-radius: 20px; background: var(--blue); color: #fff; box-shadow: 0 8px 22px rgba(61,90,254,.5); }
+
+  /* 下から出てくる入力の画面 */
+  .sheet-wrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
+  .sheet-wrap[hidden] { display: none; }
+  .sheet-dim { position: absolute; inset: 0; background: var(--dim); }
+  .sheet { position: relative; width: 100%; max-width: 480px; max-height: 94vh; overflow-y: auto; background: var(--white); border-radius: 30px 30px 0 0;
+    padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+  .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--track); margin: 0 auto 10px; }
+  .sheet-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 600; min-height: 32px; }
+  .sheet-head button { border: 0; background: var(--gray-soft); color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
+  .amt-box { display: grid; grid-template-columns: 1fr auto 1fr; align-items: baseline; margin: 2px 0; }
+  .amt-box span { font-size: 28px; font-weight: 300; color: var(--muted); text-align: right; padding-right: 6px; }
+  .amt-box .amt-input { grid-column: 2; }
+  input.amt-input { width: 7ch; min-width: 3ch; max-width: 100%; border: 0; background: transparent; color: var(--navy); font-size: 54px; font-weight: 600; text-align: center; padding: 0; caret-color: var(--blue); outline: none; }
+  input.amt-input::placeholder { color: var(--track); }
+  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 2px 18px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .chips::-webkit-scrollbar { display: none; }
+  .chip { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 9px; border-radius: 999px; background: var(--gray-soft); font-size: 14px; font-weight: 600; border: 1.5px solid transparent; }
+  .chip .cic { width: 26px; height: 26px; }
+  .chip.on { background: var(--blue-soft); border-color: var(--blue); }
+  .ctx { background: var(--gray-soft); border-radius: 18px; padding: 14px 16px; margin-top: 12px; }
+  .ctx .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .ctx .who { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
+  .ctx .who .cic { width: 30px; height: 30px; }
+  .ctx .flow { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600; white-space: nowrap; }
+  .ctx .flow .from { color: var(--muted); font-size: 15px; font-weight: 400; }
+  .ctx .mt { height: 6px; border-radius: 3px; background: var(--track); margin-top: 12px; overflow: hidden; position: relative; }
+  .ctx .mt i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
+  .ctx .s { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 9px; }
+  .ctx .s span { display: inline-flex; align-items: center; gap: 5px; }
+  .ctx .s b { color: var(--navy); font-weight: 600; font-size: 13px; }
+  .ctx .note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
+  .field { margin-top: 10px; }
+  .field label { display: block; font-size: 11px; font-weight: 600; color: var(--muted); margin-bottom: 4px; letter-spacing: .04em; }
   select, input[type=text], input[type=number], input[type=date] {
-    width: 100%;
-    padding: 9px 10px;
-    border: 1px solid var(--border);
-    border-radius: 6px;
+    width: 100%; padding: 11px 12px; border: 0; border-radius: 14px;
     font-size: 16px; /* 16px未満だとiPhoneで入力時に画面が拡大されるため */
-    font-family: inherit;
-    background: #fff;
-    color: var(--navy);
+    font-family: inherit; background: var(--gray-soft); color: var(--navy); -webkit-appearance: none; appearance: none; min-height: 44px;
   }
-  .row2 { display: flex; gap: 8px; }
-  .week-opt { flex: 1; padding: 8px 4px; font-size: 13px; white-space: nowrap; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--navy); }
-  .week-opt.active { background: var(--blue); border-color: var(--blue); color: var(--white); font-weight: 700; }
-  .row2 > div { flex: 1; }
-  button.btn {
-    width: 100%;
-    background: var(--blue);
-    color: #fff;
-    border: none;
-    border-radius: 8px;
-    padding: 13px 16px;
-    font-size: 15px;
-    font-weight: 700;
-    cursor: pointer;
-  }
+  input[type=number].amt-input { width: 100%; border: 0; border-radius: 0; background: transparent; color: var(--navy); font-size: 54px; font-weight: 600; text-align: center; padding: 0; min-height: 0; caret-color: var(--blue); outline: none; -moz-appearance: textfield; }
+  input[type=number].amt-input::-webkit-outer-spin-button, input[type=number].amt-input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+  .meta { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .meta > div { position: relative; min-width: 0; }
+  .meta .wide { grid-column: 1 / -1; }
+  .meta svg.i.lead { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .meta input[type=date] { padding-left: 34px; padding-right: 6px; font-weight: 600; font-size: 16px; letter-spacing: -0.02em; }
+  .pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--gray-soft); border-radius: 14px; padding: 4px; min-height: 44px; }
+  .pick button { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; padding: 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pick button.active { background: var(--white); color: var(--navy); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
+  .field label.check-row { display: flex; font-size: 14px; color: var(--navy); margin: 0; }
+  .memo-box { position: relative; margin-top: 8px; }
+  .memo-box svg.i { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+  .memo-box input { padding-left: 36px; }
+  .week-opt { flex: 1; padding: 10px 4px; font-size: 13px; white-space: nowrap; border: 1.5px solid transparent; border-radius: 12px; background: var(--gray-soft); color: var(--navy); }
+  .week-opt.active { background: var(--blue-soft); border-color: var(--blue); font-weight: 600; }
+  .check-row { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .check-row input { width: 20px; height: 20px; margin: 0; accent-color: var(--blue); }
+  button.btn { width: 100%; background: var(--blue); color: #fff; border: none; border-radius: 18px; padding: 15px 16px; font-size: 17px; font-weight: 600; letter-spacing: .06em; cursor: pointer; box-shadow: 0 8px 22px rgba(61,90,254,.4); margin-top: 14px; }
   button.btn:disabled { opacity: 0.5; }
-  button.btn.ghost {
-    background: var(--gray-soft);
-    color: var(--navy);
-    margin-top: 8px;
-  }
-  .msg { font-size: 13px; margin-top: 10px; padding: 8px 10px; border-radius: 6px; display: none; }
+  button.btn.ghost { background: var(--gray-soft); color: var(--navy); box-shadow: none; margin-top: 8px; }
+  button.btn.danger { background: var(--bad-soft); color: var(--bad); box-shadow: none; margin-top: 8px; }
+  .msg { font-size: 13px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; display: none; }
   .msg.ok { display: block; background: var(--good-soft); color: var(--good); }
   .msg.err { display: block; background: var(--bad-soft); color: var(--bad); }
-  .edit-banner {
-    background: var(--blue-soft);
-    color: var(--blue);
-    border-radius: 6px;
-    padding: 8px 10px;
-    font-size: 12px;
-    font-weight: 700;
-    margin-bottom: 12px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-  }
-  .edit-banner button {
-    background: none;
-    border: none;
-    color: var(--blue);
-    font-size: 12px;
-    text-decoration: underline;
-    cursor: pointer;
-    font-weight: 700;
-  }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  table th, table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
-  table th { color: var(--muted); font-weight: 700; font-size: 11px; }
-  .bar-outer { background: var(--gray-soft); border-radius: 4px; height: 6px; overflow: hidden; margin-top: 4px; }
-  .bar-inner { height: 100%; background: var(--good); }
-  .bar-inner.warn { background: var(--warn); }
-  .bar-inner.bad { background: var(--bad); }
-  .cat-row { padding: 8px 0; border-bottom: 1px solid var(--border); }
-  .cat-row:last-child { border-bottom: none; }
-  .cat-row .top { display: flex; justify-content: space-between; font-size: 13px; }
-  .cat-row .top .name { font-weight: 700; }
-  .cat-row .top .amt { color: var(--muted); }
-  .loading { text-align: center; color: var(--muted); padding: 30px 0; font-size: 13px; }
-  .recent-row td { font-size: 12px; }
-  /* スマホの狭い画面で日付・支払者などの短い項目が1文字ずつ縦に折り返さないようにする。
-     メモとカテゴリだけは折り返してよい。それでも入りきらない場合は表を横スクロール */
-  .table-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
-  .table-scroll th, .recent-row td { white-space: nowrap; }
-  .recent-row td.wrap { white-space: normal; min-width: 5em; }
-  .icon-btn {
-    background: none;
-    border: none;
-    cursor: pointer;
-    font-size: 14px;
-    padding: 2px 5px;
-    color: var(--muted);
-  }
-  .icon-btn.danger:active { color: var(--bad); }
-  .icon-btn.edit:active { color: var(--blue); }
-  .op-cell { white-space: nowrap; }
-  .card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
-  .card-head h2 { margin: 0; }
-  #refreshBtn, #dashRefreshBtn {
-    font-size: 12px;
-    font-weight: 700;
-    color: var(--blue);
-    background: var(--blue-soft);
-    border: none;
-    border-radius: 6px;
-    padding: 5px 10px;
-    cursor: pointer;
-  }
-  #refreshBtn:disabled, #dashRefreshBtn:disabled { opacity: 0.5; }
-  .login-box { text-align: center; padding: 24px 8px; }
-  .login-box p { font-size: 13px; color: var(--muted); line-height: 1.7; margin: 0 0 18px; }
-  .update-bar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 10px; background: var(--blue); color: var(--white); padding: 10px 14px; font-size: 13px; font-weight: 700; }
+  .fund-box { background: var(--gray-soft); border-radius: 18px; padding: 14px; margin-top: 12px; }
+  .fund-box .ft { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 15px; font-weight: 600; }
+  .fund-box .ft span { display: inline-flex; align-items: center; gap: 6px; }
+  .fund-box .fl { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 6px; }
+
+  /* 設定 */
+  .sgrp { background: var(--white); border-radius: 22px; padding: 6px 16px; margin: 0 16px 14px; box-shadow: var(--shadow); }
+  .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border: 0; border-bottom: 1px solid var(--border); font-size: 15px; font-weight: 600; width: 100%; background: none; text-align: left; }
+  .sgrp > .srow:last-child { border-bottom: 0; }
+  .srow .l { display: flex; align-items: center; gap: 12px; }
+  .srow .l svg { color: var(--muted); }
+  .srow .r { color: var(--muted); font-weight: 400; font-size: 13px; display: flex; align-items: center; gap: 6px; text-align: right; overflow-wrap: anywhere; }
+  .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--gray-soft); border-radius: 16px; padding: 5px; margin: 10px 0 12px; }
+  .seg.two { grid-template-columns: repeat(2, 1fr); }
+  .seg button { display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 10px 4px; border: 0; border-radius: 12px; background: none; font-size: 13px; font-weight: 600; color: var(--muted); }
+  .seg.two button { flex-direction: row; justify-content: center; }
+  .seg button.active { background: var(--blue); color: #fff; box-shadow: 0 6px 16px rgba(61,90,254,.4); }
+
+  /* お知らせの帯(更新・未送信)、記録後のメッセージ */
+  .update-bar { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; z-index: 35; display: flex; align-items: center; gap: 10px;
+    background: var(--blue); color: #fff; padding: 10px 14px; font-size: 13px; font-weight: 600; border-radius: 16px; box-shadow: var(--shadow); }
+  #updateBar { top: calc(8px + env(safe-area-inset-top)); }
+  #syncBar { bottom: calc(92px + env(safe-area-inset-bottom)); }
   .update-bar[hidden] { display: none; }
-  .week-nav-btn { width: 36px; height: 30px; border: 1px solid var(--blue-soft); border-radius: 6px; background: var(--white); color: var(--blue); font-size: 18px; font-weight: 700; line-height: 1; }
-  .week-nav-btn:disabled { opacity: 0.3; }
   .update-bar span { flex: 1; }
   .update-bar.warn { background: #B45309; }
   .update-bar.warn button { color: #B45309; }
-  .update-bar button { background: var(--white); color: var(--blue); border: none; border-radius: 6px; padding: 6px 12px; font-weight: 700; font-size: 13px; }
-  .whats-new { max-width: 720px; margin: 12px auto 0; padding: 0 12px; }
-  .whats-new .card { border: 2px solid var(--blue); }
-  .whats-new h2 { margin-bottom: 6px; }
-  .whats-new .ver { font-size: 12px; color: var(--muted); margin: 10px 0 4px; font-weight: 700; }
-  .whats-new ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.6; }
-  .footer-link { text-align: center; margin-top: 8px; }
+  .update-bar button { background: #fff; color: var(--blue); border: none; border-radius: 10px; padding: 6px 12px; font-weight: 600; font-size: 13px; white-space: nowrap; }
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 36;
+    background: var(--navy); color: var(--bg); border-radius: 16px; padding: 12px 16px; font-size: 13px; font-weight: 600; line-height: 1.6; box-shadow: var(--shadow); }
+  .toast[hidden] { display: none; }
+  .whats-new { position: fixed; inset: 0; z-index: 50; background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .whats-new .card { margin: 0; width: 100%; max-width: 440px; max-height: 80vh; overflow-y: auto; }
+  .whats-new h2 { font-size: 17px; color: var(--navy); margin-bottom: 6px; letter-spacing: 0; }
+  .whats-new .ver { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
+  .whats-new ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+  .loading { text-align: center; color: var(--muted); padding: calc(120px + env(safe-area-inset-top)) 0 30px; font-size: 13px; }
+  .login-box { text-align: center; padding: 28px 16px; margin-top: calc(90px + env(safe-area-inset-top)); }
+  .login-box p { font-size: 13px; color: var(--muted); line-height: 1.8; margin: 0 0 18px; }
+  .footer-link { text-align: center; margin-top: 12px; }
   .footer-link button { background: none; border: none; color: var(--muted); font-size: 12px; text-decoration: underline; cursor: pointer; }
-  /* 入力/ダッシュボードの切り替え */
-  .tabs { display: flex; background: var(--white); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 10; }
-  .tabs[hidden] { display: none; }
-  .tabs button {
-    flex: 1; background: none; border: none; padding: 12px 0; font-size: 14px; font-weight: 700;
-    color: var(--muted); border-bottom: 3px solid transparent; cursor: pointer; font-family: inherit;
-  }
-  .tabs button.active { color: var(--blue); border-bottom-color: var(--blue); }
-  /* ダッシュボード(PCの資産管理アプリのダッシュボードを見るだけ) */
-  .kpi-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-  .kpi-tile { background: var(--blue-soft); border-radius: 8px; padding: 10px; }
-  .kpi-tile .label { font-size: 11px; color: var(--muted); }
-  .kpi-tile .value { font-size: 17px; font-weight: 700; margin-top: 2px; }
-  .kpi-tile .value.good { color: var(--good); }
-  .kpi-tile .value.bad { color: var(--bad); }
-  .saved-at { font-size: 11px; color: var(--muted); margin-top: 8px; }
-  .dash-row { padding: 8px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
+
+  /* 週予算の内訳(カテゴリの行を開いたとき) */
+  .bar-outer { background: var(--track); border-radius: 3px; height: 6px; overflow: hidden; margin-top: 4px; }
+  .bar-inner { height: 100%; background: var(--good); border-radius: 3px; }
+  .bar-inner.warn { background: var(--warn); }
+  .bar-inner.bad { background: var(--bad); }
+  .bar-inner.none { background: var(--muted); }
+  .top { display: flex; justify-content: space-between; gap: 8px; }
+  .week-nav-btn { width: 36px; height: 30px; border: 0; border-radius: 10px; background: var(--white); color: var(--blue); font-size: 18px; font-weight: 700; line-height: 1; }
+  .week-nav-btn:disabled { opacity: 0.3; }
+
+  /* 資産の画面の下の部分(PCアプリと同じ集計) */
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table th, table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--border); }
+  table th { color: var(--muted); font-weight: 600; font-size: 11px; }
+  .dash-row { padding: 9px 0; border-bottom: 1px solid var(--border); cursor: pointer; }
   .dash-row.child { padding-left: 14px; }
   .dash-row.child .name { font-weight: 400; }
-  .dash-row .top { display: flex; justify-content: space-between; font-size: 13px; gap: 8px; }
-  .dash-row .top .name { font-weight: 700; }
+  .dash-row .top { font-size: 13px; }
+  .dash-row .top .name { font-weight: 600; }
   .dash-row .top .amt { color: var(--muted); white-space: nowrap; }
   .dash-row .sub { font-size: 11px; color: var(--muted); margin-top: 3px; text-align: right; }
   .dash-row .caret { color: var(--muted); font-size: 10px; margin-left: 4px; }
-  .bar-inner.none { background: var(--muted); }
   .dash-detail { padding: 4px 0 8px 14px; }
   .dash-detail table td { font-size: 12px; vertical-align: top; }
   .dash-detail .memo { color: var(--muted); font-size: 11px; }
-  .empty-note { font-size: 13px; color: var(--muted); padding: 6px 0; }
 </style>
 </head>
 <body>
-<header><h1>Kakei-Log</h1><div class="space-switch" id="spaceSwitch" hidden><button type="button" data-space="shared">共通</button><button type="button" data-space="personal">個人</button></div></header>
-<nav class="tabs" id="tabs" hidden>
-  <button type="button" data-view="input" class="active">入力</button>
-  <button type="button" data-view="dash">ダッシュボード</button>
-</nav>
 <div id="updateBar" class="update-bar" hidden></div>
 <div id="syncBar" class="update-bar" hidden></div>
+<div id="toast" class="toast" hidden></div>
 <div id="whatsNew"></div>
 <main id="app">
   <div class="loading" id="loading">読み込み中...</div>
 </main>
+<nav class="tabbar" id="tabs" hidden></nav>
+<div class="sheet-wrap" id="sheetWrap" hidden><div class="sheet-dim" id="sheetDim"></div><div class="sheet" id="sheet"></div></div>
 
 <script>
 /* ============================================================
@@ -335,6 +385,7 @@ function logout() {
 
 function showLogin(message) {
   document.getElementById('tabs').hidden = true;
+  if (document.getElementById('sheetWrap')) { document.getElementById('sheetWrap').hidden = true; document.body.classList.remove('sheet-open'); }
   document.getElementById('app').innerHTML =
     '<div class="card login-box">' +
       '<p>' + escapeHtml(message || '') + (message ? '<br>' : '') +
@@ -598,22 +649,13 @@ function deleteEntry(id) {
 
 var flushBusy = false, flushAgain = false, flushFailed = false, flushMissed = 0, flushRetryTimer = null;
 
-// 入力の途中なら画面を描き直さない(入力中の内容が消えるため)
+// 入力は下から出る別の画面なので、ホームと履歴はいつ描き直しても入力中の内容は消えない
 function canRerender() {
-  if (VIEW !== 'input' || EDITING_ID) return false;
-  var active = document.activeElement;
-  if (active && /^(INPUT|SELECT|TEXTAREA)$/.test(active.tagName)) return false;
-  var amount = document.getElementById('f_amount');
-  var memo = document.getElementById('f_memo');
-  return !(amount && amount.value) && !(memo && memo.value);
+  return VIEW === 'input' || VIEW === 'history';
 }
 
 function renderKeepingMsg() {
-  var m = document.getElementById('msg');
-  var cls = m ? m.className : '', text = m ? m.textContent : '';
   render();
-  m = document.getElementById('msg');
-  if (m) { m.className = cls; m.textContent = text; }
 }
 
 function renderSyncBar() {
@@ -694,33 +736,23 @@ async function flushOtherSpace() {
 }
 
 function setupSpaceSwitch() {
+  // 切り替えのボタンは設定の画面にある。ここでは、個人用のときに見出しの色を変えるだけ
   document.body.classList.toggle('space-personal', IS_PERSONAL);
-  if (IS_PERSONAL) document.querySelector('header h1').textContent = 'Kakei-Log 個人';
-  var box = document.getElementById('spaceSwitch');
-  box.hidden = false;
-  box.querySelectorAll('button').forEach(function(b) {
-    var personal = b.dataset.space === 'personal';
-    b.classList.toggle('active', personal === IS_PERSONAL);
-    b.addEventListener('click', function() {
-      if (personal === IS_PERSONAL) return;
-      if (personal) storageSet(SPACE_KEY, 'personal'); else storageRemove(SPACE_KEY);
-      location.reload();
-    });
-  });
 }
 
 // 閉じずに戻ったときに日付が変わっていたら画面を作り直す。入力の途中なら、前の日のままの
 // 日付欄だけ今日に直し、画面は次に戻ったときに作り直す
 function refreshForNewDay() {
-  if (!STATE.config || !RENDERED_DAY || VIEW !== 'input') return;
+  if (!STATE.config || !RENDERED_DAY) return;
   var today = ymd(new Date());
   if (RENDERED_DAY === today) return;
-  if (canRerender()) { render(); return; }
+  // 入力の画面を開いたままなら、前の日のままの日付欄だけ今日に直す
   var dateEl = document.getElementById('f_date');
-  if (!EDITING_ID && dateEl && dateEl.value === RENDERED_DAY) {
+  if (SHEET === 'input' && !EDITING_ID && dateEl && dateEl.value === RENDERED_DAY) {
     dateEl.value = today;
     dateEl.dispatchEvent(new Event('change'));
   }
+  if (VIEW === 'input') render();
 }
 document.addEventListener('visibilitychange', function() {
   if (document.hidden) return;
@@ -849,12 +881,12 @@ function weekCardHtml(c, log) {
   }
   return '<div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">' +
       navBtn(-1, '‹', monday <= r.min) +
-      '<span style="flex:1; text-align:center; font-size:12px; color:var(--muted); font-weight:700;">' + name + escapeHtml(w.label) + '(' + escapeHtml(w.range) + ')</span>' +
+      '<span style="flex:1; text-align:center; font-size:12px; color:var(--muted); font-weight:700;">' + name + escapeHtml(w.range) + '</span>' +
       navBtn(1, '›', monday >= r.max) +
     '</div>' +
     '<div class="top" style="font-size:12px;"><span style="color:var(--muted);">使用</span><span class="amt">' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span></div>' +
     '<div class="bar-outer"><div class="bar-inner ' + wBarClass + '" style="width:' + wPct + '%"></div></div>' +
-    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">のこり <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(wRem) + '</span>' +
+    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">残額 <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(wRem) + '</span>' +
     '(繰越 ' + (w.carryover > 0 ? '+' : '') + fmtYen(w.carryover) + ')</div>';
 }
 
@@ -923,280 +955,550 @@ function markFundMoved(fund) {
     queueOp('update', e.id, Object.assign({}, e, { fundMovedAt: now, updatedAt: now }));
   });
 }
-function fundNoticeHtml() {
-  var byFund = pendingByFund();
-  var funds = Object.keys(byFund);
-  if (!funds.length) return '';
-  return '<div class="card" style="border:2px solid var(--warn); background:var(--warn-soft);">' +
-    '<h2>振替のお知らせ</h2>' +
-    '<div style="font-size:13px;">積立から払う支払いがあります。銀行のアプリで、積立から代表口座へ振り替えてください。</div>' +
-    funds.map(function(fund) {
-      var list = byFund[fund].slice().sort(function(a, b) { return a.date < b.date ? -1 : 1; });
-      var total = list.reduce(function(s, e) { return s + Number(e.amount); }, 0);
-      return '<div style="background:var(--white); border-radius:8px; padding:10px; margin-top:10px;">' +
-        '<div style="display:flex; justify-content:space-between; gap:8px; font-weight:700; color:var(--navy);"><span>' + escapeHtml(fund) + ' → 代表口座</span><span>' + fmtYen(total) + '</span></div>' +
-        list.map(function(e) {
-          return '<div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); margin-top:4px;"><span>' +
-            escapeHtml(mdw(parseYmd(e.date)) + ' ' + e.category + (e.memo ? '(' + e.memo + ')' : '')) + '</span><span>' + fmtYen(e.amount) + '</span></div>';
-        }).join('') +
-        '<button type="button" class="btn" data-fund-moved="' + escapeHtml(fund) + '" data-fund-total="' + total + '" style="margin-top:10px;">振り替えた</button>' +
-      '</div>';
-    }).join('') +
-  '</div>';
-}
-
 function optionHtml(value, selected, label) {
   return '<option value="' + escapeHtml(value) + '"' + (selected ? ' selected' : '') + '>' + escapeHtml(label == null ? value : label) + '</option>';
 }
 
-// 最後に画面を作った日。閉じずに戻ったときに日付が変わっていないかの判定に使う
+/* ============================================================
+   見た目の部品(色の設定・アイコン・下から出る画面・メッセージ)
+   ============================================================ */
+// 画面の色: 'auto'(iPhoneの設定に合わせる)/ 'light' / 'dark'。端末ごとに覚える
+var THEME_KEY = 'kakeiTheme';
+function themeSetting() { return storageGet(THEME_KEY) || 'auto'; }
+function applyTheme() {
+  var s = themeSetting();
+  var dark = s === 'dark' || (s !== 'light' && window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light');
+}
+applyTheme();
+if (window.matchMedia) {
+  var themeQuery = window.matchMedia('(prefers-color-scheme: dark)');
+  if (themeQuery.addEventListener) themeQuery.addEventListener('change', applyTheme);
+  else if (themeQuery.addListener) themeQuery.addListener(applyTheme);
+}
+
+var ICONS = {
+  cart: '<path d="M4 5h2l2 10h9l2-7H7"/><circle cx="9.5" cy="18.5" r="1.2"/><circle cx="16.5" cy="18.5" r="1.2"/>',
+  fork: '<path d="M7 4v6a2 2 0 0 0 4 0V4M9 12v8M16 4c-1.5 1.5-2 3.5-2 6h3v10"/>',
+  box: '<path d="M4 8l8-4 8 4v8l-8 4-8-4z"/><path d="M4 8l8 4 8-4M12 12v8"/>',
+  ticket: '<path d="M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2a2 2 0 0 0 0 4v2a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-2a2 2 0 0 0 0-4z"/><path d="M14 7v10"/>',
+  fuel: '<path d="M5 20V6a2 2 0 0 1 2-2h5a2 2 0 0 1 2 2v14M4 20h11M7 9h5"/><path d="M14 11h2a2 2 0 0 1 2 2v3a1.5 1.5 0 0 0 3 0V9l-3-3"/>',
+  road: '<path d="M8 4L5 20M16 4l3 16M12 5v3M12 11v3M12 17v3"/>',
+  park: '<rect x="4" y="4" width="16" height="16" rx="4"/><path d="M10 17V8h3a2.5 2.5 0 0 1 0 5h-3"/>',
+  drop: '<path d="M12 4c3 4 5.5 6.5 5.5 10a5.5 5.5 0 0 1-11 0C6.5 10.5 9 8 12 4z"/>',
+  cross: '<rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 8.5v7M8.5 12h7"/>',
+  plane: '<path d="M3 13l18-8-6 16-3-7z"/>',
+  gift: '<rect x="4" y="9" width="16" height="11" rx="2"/><path d="M4 13h16M12 9v11M12 9c-4 0-4-5 0-2 4-3 4 2 0 2z"/>',
+  star: '<path d="M12 4l2.4 5 5.6.8-4 3.9.9 5.5-4.900-2.600-4.900 2.600.9-5.500-4-3.900 5.600-.8z"/>',
+  car: '<path d="M5 16V11l2-5h10l2 5v5M4 16h16M7 16v2M17 16v2M7.5 12h9"/>',
+  doc: '<path d="M7 4h7l4 4v12H7z"/><path d="M14 4v4h4M10 13h5M10 16h5"/>',
+  dot: '<circle cx="12" cy="12" r="4"/>',
+  week: '<rect x="4" y="5" width="16" height="15" rx="3"/><path d="M4 10h16M9 3v4M15 3v4"/>',
+  rice: '<path d="M4 12h16a8 8 0 0 1-16 0z"/><path d="M9 8c0-1.2 1-1.2 1-2.4M14 8c0-1.2 1-1.2 1-2.4"/>',
+  swap: '<path d="M6 8h12l-3-3M18 16H6l3 3"/>',
+  user: '<circle cx="12" cy="8" r="3.5"/><path d="M5 20c1-4 4-5.5 7-5.5s6 1.5 7 5.5"/>',
+  people: '<circle cx="9" cy="9" r="3"/><path d="M3 19c.8-3 3-4.5 6-4.5s5.200 1.500 6 4.500M16 6.500a3 3 0 0 1 0 5.500M18 15c1.500.6 2.500 2 3 4"/>',
+  card: '<rect x="3" y="6" width="18" height="13" rx="3"/><path d="M3 10.5h18"/>',
+  cash: '<rect x="3" y="7" width="18" height="11" rx="2"/><circle cx="12" cy="12.5" r="2.500"/>',
+  pen: '<path d="M5 19l1-4L16 5l3 3L9 18z"/>',
+  home: '<path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/>',
+  list: '<path d="M5 6h14M5 12h14M5 18h9"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  chart: '<path d="M4 19V9M10 19V5M16 19v-7M21 19H3"/>',
+  bell: '<path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 7 2.5 7h-17S6 15 6 9z"/><path d="M10 20a2 2 0 0 0 4 0"/>',
+  arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
+  refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600M20 4v5h-5"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
+  moon: '<path d="M19 14.5A8 8 0 0 1 9.5 5a7 7 0 1 0 9.5 9.5z"/>',
+  phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
+  bank: '<path d="M4 10l8-5 8 5M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 20h18"/>',
+  shield: '<path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/>',
+  down: '<path d="M12 5v12M6 11l6 6 6-6M5 20h14"/>',
+  up: '<path d="M12 17V5M6 11l6-6 6 6M5 20h14"/>',
+  clock: '<circle cx="12" cy="12" r="8"/><path d="M12 8v4.5l3 2"/>',
+  exit: '<path d="M10 5H6a1 1 0 0 0-1 1v12a1 1 0 0 0 1 1h4M14 8l4 4-4 4M18 12H9"/>'
+};
+Object.keys(ICONS).forEach(function(k) { ICONS[k] = ICONS[k].replace(/(\d)\.(\d)00/g, '$1.$2'); });
+function icon(name, size, strokeWidth) {
+  return '<svg class="i" viewBox="0 0 24 24" width="' + size + '" height="' + size + '"' + (strokeWidth ? ' style="stroke-width:' + strokeWidth + '"' : '') + '>' + (ICONS[name] || ICONS.dot) + '</svg>';
+}
+
+// カテゴリごとのアイコンと色。ここに無い名前は、名前から色を決めて丸印にする
+var CAT_STYLES = {
+  'スーパー': ['cart', '#7C92FF'], '外食': ['fork', '#FB923C'], '日用品': ['box', '#34D399'], '娯楽': ['ticket', '#F472B6'],
+  'ガソリン': ['fuel', '#EAB308'], 'ETC/高速': ['road', '#38BDF8'], 'コインパーキング': ['park', '#A78BFA'], '洗車': ['drop', '#22D3EE'],
+  '医療': ['cross', '#F87171'], '医療(定期)': ['cross', '#FB7185'], '旅行': ['plane', '#38BDF8'], 'お祝い': ['gift', '#F472B6'],
+  '特別支出': ['star', '#FBBF24'], '車検・整備': ['car', '#EAB308'], '自動車税': ['doc', '#A78BFA'], '趣味': ['ticket', '#F472B6']
+};
+var CAT_PALETTE = ['#7C92FF', '#34D399', '#FB923C', '#F472B6', '#38BDF8', '#A78BFA', '#EAB308', '#22D3EE'];
+function catStyle(name) {
+  if (CAT_STYLES[name]) return CAT_STYLES[name];
+  var h = 0;
+  String(name).split('').forEach(function(ch) { h = (h * 31 + ch.charCodeAt(0)) % 9973; });
+  return ['dot', CAT_PALETTE[h % CAT_PALETTE.length]];
+}
+function catIcon(name, iconSize, extraClass) {
+  var st = catStyle(name);
+  return '<span class="cic' + (extraClass ? ' ' + extraClass : '') + '" style="background:' + st[1] + '2e; color:' + st[1] + ';">' + icon(st[0], iconSize) + '</span>';
+}
+function tintIcon(name, color, iconSize, cls) {
+  return '<span class="' + cls + '" style="background:' + color + '2e; color:' + color + ';">' + icon(name, iconSize) + '</span>';
+}
+function pctColor(p) { return p >= 100 ? 'var(--bad)' : (p >= 80 ? 'var(--warn)' : 'var(--good)'); }
+function ringHtml(name, used, budget) {
+  var p = budget > 0 ? Math.min(100, used / budget * 100) : 0, C = 2 * Math.PI * 21.5;
+  return '<span class="ring"><svg class="r" viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21.5" fill="none" stroke="var(--track)" stroke-width="3"/>' +
+    (p > 0 ? '<circle cx="24" cy="24" r="21.5" fill="none" stroke="' + pctColor(budget > 0 ? used / budget * 100 : 0) + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + (C * p / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/>' : '') +
+    '</svg>' + catIcon(name, 19) + '</span>';
+}
+function numFmt(n) { return Math.abs(Math.round(n)).toLocaleString('ja-JP'); }
+function monthOptionsHtml(months, selected) {
+  return months.map(function(m) { return optionHtml(m, m === selected, m.replace('-', '.')); }).join('');
+}
+
+var toastTimer = null;
+function showToast(text, isError) {
+  var el = document.getElementById('toast');
+  el.textContent = text;
+  el.style.background = isError ? 'var(--bad)' : '';
+  el.style.color = isError ? '#fff' : '';
+  el.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(function() { el.hidden = true; }, text.length > 20 ? 9000 : 3500);
+}
+document.getElementById('toast').addEventListener('click', function() { this.hidden = true; });
+
+// 下から出てくる画面(入力・振替のお知らせ)
+var SHEET = null; // 'input' | 'notice' | null
+function openSheet(kind, html) {
+  SHEET = kind;
+  document.getElementById('sheet').innerHTML = html;
+  document.getElementById('sheetWrap').hidden = false;
+  document.body.classList.add('sheet-open');
+  document.getElementById('sheet').scrollTop = 0;
+}
+function closeSheet() {
+  SHEET = null;
+  EDITING_ID = null;
+  document.getElementById('sheetWrap').hidden = true;
+  document.getElementById('sheet').innerHTML = '';
+  document.body.classList.remove('sheet-open');
+}
+document.getElementById('sheetDim').addEventListener('click', closeSheet);
+
+// 下のタブ(ホーム・履歴・入力・資産・設定)
+document.getElementById('tabs').innerHTML =
+  '<button type="button" data-view="input" class="active" aria-label="ホーム">' + icon('home', 24) + '</button>' +
+  '<button type="button" data-view="history" aria-label="履歴">' + icon('list', 24) + '</button>' +
+  '<button type="button" class="add" id="tabAdd" aria-label="支払いを記録">' + icon('plus', 28, 2.3) + '</button>' +
+  '<button type="button" data-view="dash" aria-label="資産">' + icon('chart', 24) + '</button>' +
+  '<button type="button" data-view="settings" aria-label="設定">' + icon('user', 24) + '</button>';
+
+/* ---------- 振替のお知らせ(下から出る画面) ---------- */
+function fundNoticeHtml() {
+  var byFund = pendingByFund();
+  var funds = Object.keys(byFund);
+  var head = '<div class="grab"></div><div class="sheet-head"><span>振替のお知らせ</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>';
+  if (!funds.length) return head + '<div class="empty-note">振替が必要な支払いはありません</div>';
+  return head +
+    '<div style="font-size:13px; color:var(--muted); line-height:1.7;">積立から払う支払いがあります。銀行のアプリで、積立から代表口座へ振り替えてください。</div>' +
+    funds.map(function(fund) {
+      var list = byFund[fund].slice().sort(function(a, b) { return a.date < b.date ? -1 : 1; });
+      var total = list.reduce(function(s, e) { return s + Number(e.amount); }, 0);
+      return '<div class="fund-box">' +
+        '<div class="ft"><span>' + escapeHtml(fund) + icon('arrow', 15) + '代表口座</span><span class="num">' + fmtYen(total) + '</span></div>' +
+        list.map(function(e) {
+          return '<div class="fl"><span>' + escapeHtml(mdw(parseYmd(e.date)) + ' ' + (e.memo || e.category)) + '</span><span class="num">' + fmtYen(e.amount) + '</span></div>';
+        }).join('') +
+        '<button type="button" class="btn" data-fund-moved="' + escapeHtml(fund) + '" data-fund-total="' + total + '">振り替えた</button>' +
+      '</div>';
+    }).join('');
+}
+function openNotice() {
+  openSheet('notice', fundNoticeHtml());
+  bindSheetCommon();
+  document.querySelectorAll('#sheet [data-fund-moved]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var fund = btn.dataset.fundMoved;
+      if (!confirm(fund + ' から代表口座へ ' + fmtYen(Number(btn.dataset.fundTotal)) + ' を振り替えましたか?')) return;
+      try {
+        markFundMoved(fund);
+        if (pendingFundEntries().length) openNotice(); else closeSheet();
+        render();
+        flushPending({ allowLogin: true });
+      } catch (err) {
+        alert(err.message || String(err));
+      }
+    });
+  });
+}
+function bindSheetCommon() {
+  document.querySelectorAll('#sheet [data-close-sheet]').forEach(function(b) { b.addEventListener('click', closeSheet); });
+}
+
+/* ============================================================
+   画面
+   ============================================================ */
+// 最後にホームを作った日。閉じずに戻ったときに日付が変わっていないかの判定に使う
 var RENDERED_DAY = null;
+var HOME_OPEN = {};    // ホームで詳細を開いているカテゴリ
+var HIST_FILTER = '';  // 履歴の絞り込み(カテゴリ名。空は全部)
 
 function render() {
+  if (!STATE.config || !STATE.log) return;
+  if (VIEW === 'history') renderHistory();
+  else if (VIEW === 'settings') renderSettings();
+  else if (VIEW === 'input') renderHome();
+  // 資産の画面(dash)は、PCのデータを読んだときだけ作り直す
+}
+
+function logMonths() {
+  var set = {};
+  STATE.log.forEach(function(e) { if (e.date) set[e.date.slice(0, 7)] = true; });
+  set[localMonthKey(new Date())] = true;
+  return Object.keys(set).sort().reverse();
+}
+function heroTopHtml(months, selected, selectId, rightHtml) {
+  return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select><div class="right">' + rightHtml + '</div></div>';
+}
+function bigYen(n, extraClass) {
+  return '<div class="big num' + (extraClass ? ' ' + extraClass : '') + '"><small>' + (n < 0 ? '-¥' : '¥') + '</small>' + numFmt(n) + '</div>';
+}
+
+function renderHome() {
   var nowDay = ymd(new Date());
   if (RENDERED_DAY && RENDERED_DAY !== nowDay) {
     WEEK_VIEW = null;
     if (SELECTED_MONTH === RENDERED_DAY.slice(0, 7)) SELECTED_MONTH = nowDay.slice(0, 7);
   }
   RENDERED_DAY = nowDay;
-  var config = STATE.config;
-  var log = STATE.log;
+  var config = STATE.config, log = STATE.log;
   var usage = monthUsageByCategory(log);
-
-  var totalBudget = 0, totalUsed = 0;
-  config.categories.forEach(function(c) {
-    totalBudget += c.budget;
-    totalUsed += (usage[c.name] || 0);
-  });
-  var remaining = totalBudget - totalUsed;
-
-  var editingEntry = EDITING_ID ? log.find(function(e) { return e.id === EDITING_ID; }) : null;
-  if (EDITING_ID && !editingEntry) EDITING_ID = null;
-
-  var savedPayer = storageGet('lastPayer' + SPACE_KEY_SUFFIX) || config.payers[0];
-  var savedMethod = storageGet('lastMethod' + SPACE_KEY_SUFFIX) || config.paymentMethods[0];
-  var today = new Date();
-  var todayStr = ymd(today);
-
-  var defaultDate = editingEntry ? editingEntry.date : todayStr;
-  var defaultPayer = editingEntry ? editingEntry.payer : savedPayer;
-  var defaultMethod = editingEntry ? editingEntry.paymentMethod : savedMethod;
-  var defaultCategory = editingEntry ? editingEntry.category : null;
-  var defaultAmount = editingEntry ? editingEntry.amount : '';
-  var defaultMemo = editingEntry ? (editingEntry.memo || '') : '';
-  var defaultRice = editingEntry ? (editingEntry.riceAmount || '') : '';
-  var riceCategoryNames = {};
-  config.categories.forEach(function(c) { if (c.riceBudget > 0) riceCategoryNames[c.name] = true; });
-  var weeklyCategoryNames = {};
-  config.categories.forEach(function(c) { if (c.weeklyBudget > 0) weeklyCategoryNames[c.name] = true; });
-  var defaultWeekChoice = editingEntry ? (editingEntry.budgetWeek || defaultBudgetWeek(editingEntry.date)) : null;
-
-  var payerOptions = config.payers.map(function(p) { return optionHtml(p, p === defaultPayer); }).join('');
-  var methodOptions = config.paymentMethods.map(function(m) { return optionHtml(m, m === defaultMethod); }).join('');
-
-  // カテゴリ選択肢は「予算表示対象(config.categories)」ではなく「全カテゴリ(config.allCategories)」
-  // を使う。予算が確定していないカテゴリでも現金払いが発生することがあり、その記録漏れを防ぐため。
-  // 予算のKPI・カテゴリ別バーは引き続きconfig.categoriesだけを対象にする(下記catRows参照)。
-  var selectableCategories = config.allCategories || config.categories;
-  var byParent = {};
-  selectableCategories.forEach(function(c) {
-    if (!byParent[c.parent]) byParent[c.parent] = [];
-    byParent[c.parent].push(c);
-  });
-  var categoryOptions = Object.keys(byParent).map(function(parent) {
-    var opts = byParent[parent].map(function(c) {
-      var fund = fundOf(c.name);
-      return optionHtml(c.name, c.name === defaultCategory, fund ? c.name + '(' + fund + 'から)' : null);
-    }).join('');
-    return '<optgroup label="' + escapeHtml(parent) + '">' + opts + '</optgroup>';
-  }).join('');
-  // 編集対象のカテゴリが現在の選択肢に無い場合(config側で後から絞り込まれた等)、
-  // 気づかず別カテゴリに変わってしまわないよう、その場限りの選択肢として先頭に足す
-  var hasDefaultCategory = selectableCategories.some(function(c) { return c.name === defaultCategory; });
-  if (defaultCategory && !hasDefaultCategory) {
-    categoryOptions = optionHtml(defaultCategory, true, defaultCategory + '(現在の選択肢にありません)') + categoryOptions;
-  }
-
-  var isCurrentMonth = SELECTED_MONTH === localMonthKey(today);
   var budgetCats = config.categories.filter(function(c) { return c.budget > 0; });
+  var totalBudget = 0, totalUsed = 0;
+  budgetCats.forEach(function(c) { totalBudget += c.budget; totalUsed += (usage[c.name] || 0); });
+  var remaining = totalBudget - totalUsed;
+  var isCurrentMonth = SELECTED_MONTH === localMonthKey(new Date());
+  var pending = pendingFundEntries();
 
-  // 同じ親カテゴリに予算付きの項目が2つ以上ある場合(食費=スーパー+外食など)は、
-  // その先頭に合計行を出す。個々の予算をはみ出しても、合計で収まっていれば
-  // よしとする見方ができるようにするため
-  var groupMembers = {};
-  budgetCats.forEach(function(c) {
-    if (!c.parent) return;
-    (groupMembers[c.parent] = groupMembers[c.parent] || []).push(c);
-  });
-  var groupShown = {};
-  function groupRowHtml(parent) {
-    var members = groupMembers[parent];
-    var gBudget = 0, gUsed = 0;
-    members.forEach(function(m) { gBudget += m.budget; gUsed += (usage[m.name] || 0); });
-    var gPct = Math.min(100, Math.round((gUsed / gBudget) * 100));
-    var gBarClass = gPct >= 100 ? 'bad' : (gPct >= 80 ? 'warn' : '');
-    var gRem = gBudget - gUsed;
-    return '<div class="cat-row" style="background:var(--blue-soft); border-radius:8px; padding:10px;">' +
-      '<div class="top"><span class="name">' + escapeHtml(parent) + ' 合計</span><span class="amt">' + fmtYen(gUsed) + ' / ' + fmtYen(gBudget) + '</span></div>' +
-      '<div class="bar-outer"><div class="bar-inner ' + gBarClass + '" style="width:' + gPct + '%"></div></div>' +
-      '<div style="font-size:11px; margin-top:4px; color:var(--muted);">' + escapeHtml(members.map(function(m) { return m.name; }).join('+')) +
-      ' のこり <span style="font-weight:700; color:' + (gRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(gRem) + '</span></div>' +
-      '</div>';
+  // 今週の残り・お米枠・振替(あるものだけ出す)
+  var quick = [];
+  var weeklyCat = budgetCats.filter(function(c) { return c.weeklyBudget > 0; })[0];
+  if (weeklyCat && isCurrentMonth) {
+    var w = weeklyStatus(weeklyCat, log, mondayOf(new Date()));
+    var wRem = weeklyCat.weeklyBudget - w.spent;
+    quick.push('<div>' + tintIcon('week', '#7C92FF', 18, 'qi') + '<span><div class="v num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</div><div class="l">今週</div></span></div>');
   }
+  var riceCat = budgetCats.filter(function(c) { return c.riceBudget > 0; })[0];
+  var rp = riceCat ? ricePool(riceCat, log, SELECTED_MONTH) : null;
+  if (rp) quick.push('<div>' + tintIcon('rice', '#34D399', 18, 'qi') + '<span><div class="v num"' + (rp.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(rp.remaining) + '</div><div class="l">お米</div></span></div>');
+  if (pending.length) quick.push('<button type="button" id="quickNotice">' + tintIcon('swap', '#FBBF24', 18, 'qi') + '<span><div class="v num" style="color:var(--warn)">' + pending.length + '</div><div class="l">振替</div></span></button>');
 
-  var catRows = budgetCats.map(function(c) {
-    var groupHtml = '';
-    if (c.parent && groupMembers[c.parent].length >= 2 && !groupShown[c.parent]) {
-      groupShown[c.parent] = true;
-      groupHtml = groupRowHtml(c.parent);
+  var groupMembers = {};
+  budgetCats.forEach(function(c) { if (c.parent) (groupMembers[c.parent] = groupMembers[c.parent] || []).push(c); });
+
+  var rows = budgetCats.map(function(c) {
+    var used = usage[c.name] || 0, rem = c.budget - used;
+    var html = '<div class="brow" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
+      '<div class="nm">' + escapeHtml(c.name) + '</div>' +
+      '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '<small>/ ' + numFmt(c.budget) + '</small></div></div>';
+    if (!HOME_OPEN[c.name]) return html;
+    var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
+    var members = c.parent ? groupMembers[c.parent] : null;
+    if (members && members.length >= 2) {
+      var gB = 0, gU = 0;
+      members.forEach(function(m) { gB += m.budget; gU += (usage[m.name] || 0); });
+      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' 残額</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(gB - gU) + '</b></div>';
     }
-    var used = usage[c.name] || 0;
-    var pct = Math.min(100, Math.round((used / c.budget) * 100));
-    var barClass = pct >= 100 ? 'bad' : (pct >= 80 ? 'warn' : '');
-    // 週予算を持つカテゴリは、行の下に週ごとの状況を添える(‹ › で週を切り替え)
-    var weekHtml = c.weeklyBudget > 0
-      ? '<div class="week-card" data-category="' + escapeHtml(c.name) + '" style="margin:8px 0 0 12px; padding-left:10px; border-left:3px solid var(--blue-soft);">' + weekCardHtml(c, log) + '</div>'
-      : '';
-    var riceHtml = '';
-    var rp = ricePool(c, log, SELECTED_MONTH);
-    if (rp) {
-      riceHtml = '<div style="margin:8px 0 0 12px; padding-left:10px; border-left:3px solid var(--blue-soft);">' +
-        '<div class="top" style="font-size:12px;"><span style="color:var(--muted); font-weight:700;">お米枠(繰越あり・毎月 +' + fmtYen(c.riceBudget) + ')</span>' +
-        '<span class="amt">のこり <span style="font-weight:700; color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
-        '<div style="font-size:11px; margin-top:2px; color:var(--muted);">前月からの繰越 ' + fmtYen(rp.remaining + rp.spentMonth - c.riceBudget) + ' + 今月分 ' + fmtYen(c.riceBudget) + ' − この月のお米代 ' + fmtYen(rp.spentMonth) + '</div>' +
-        '<div style="font-size:11px; color:var(--muted);">※お米代はスーパーの金額には含みません。使わなかった分は翌月に繰り越します</div>' +
-      '</div>';
+    if (c.weeklyBudget > 0) d += '<div class="box week-card" data-category="' + escapeHtml(c.name) + '">' + weekCardHtml(c, log) + '</div>';
+    var crp = ricePool(c, log, SELECTED_MONTH);
+    if (crp) {
+      d += '<div class="box"><div class="line"><span>お米枠 残額</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(crp.remaining) + '</b></div>' +
+        '<div>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</div></div>';
     }
-    return groupHtml + '<div class="cat-row">' +
-      '<div class="top"><span class="name">' + escapeHtml(c.name) + '</span><span class="amt">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</span></div>' +
-      '<div class="bar-outer"><div class="bar-inner ' + barClass + '" style="width:' + pct + '%"></div></div>' +
-      weekHtml + riceHtml +
-      '</div>';
+    var hint = (config.hints && config.hints[c.name]) || '';
+    if (hint) d += '<div class="line"><span>' + escapeHtml(hint) + '</span></div>';
+    return html + d + '</div>';
   }).join('');
 
-  // 予算表示対象(config.categories)に含まれないカテゴリでの今月の支出を別枠で表示する
-  var budgetCategoryNames = {};
-  config.categories.forEach(function(c) { budgetCategoryNames[c.name] = true; });
-  var otherRows = Object.keys(usage).filter(function(name) {
-    return !budgetCategoryNames[name] && usage[name] > 0;
-  }).sort(function(a, b) { return usage[b] - usage[a]; }).map(function(name) {
-    return '<div class="cat-row"><div class="top"><span class="name">' + escapeHtml(name) + '</span><span class="amt">' + fmtYen(usage[name]) + '</span></div></div>';
-  }).join('');
+  // 予算のないカテゴリで、この月に支払いがあったもの
+  var budgetNames = {};
+  budgetCats.forEach(function(c) { budgetNames[c.name] = true; });
+  var otherRows = Object.keys(usage).filter(function(n) { return !budgetNames[n] && usage[n] > 0; })
+    .sort(function(a, b) { return usage[b] - usage[a]; }).map(function(n) {
+      var fund = fundOf(n);
+      return '<div class="lrow">' + catIcon(n, 18) + '<div><div class="t1">' + escapeHtml(n) + '</div>' +
+        (fund ? '<div class="t2"><span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span></div>' : '') + '</div><div class="am num">' + fmtYen(usage[n]) + '</div></div>';
+    }).join('');
 
-  // 選択月に入力された内容を全件表示する(件数制限なし)。日付の新しい順、
-  // 同じ日付の場合は入力(記録)した順が新しいものを上にする
-  var monthEntries = log.filter(function(e) { return e.date && e.date.slice(0, 7) === SELECTED_MONTH; })
-    .slice()
+  var pct = totalBudget > 0 ? Math.min(100, Math.round(totalUsed / totalBudget * 100)) : 0;
+  document.getElementById('app').innerHTML =
+    '<div class="hero">' +
+      heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect',
+        '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
+        '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
+      (budgetCats.length
+        ? '<div class="cap">残額</div>' + bigYen(remaining, remaining < 0 ? 'neg' : '') +
+          '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>' + fmtYen(totalUsed) + '</span><span>' + fmtYen(totalBudget) + '</span></div>'
+        : '<div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0))) +
+    '</div>' +
+    (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
+    (rows ? '<div class="list">' + rows + '</div>'
+      : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
+    (otherRows ? '<div class="section-label"><span>予算のないカテゴリ</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
+
+  document.getElementById('monthSelect').addEventListener('change', function() {
+    SELECTED_MONTH = this.value;
+    WEEK_VIEW = null;
+    render();
+  });
+  document.getElementById('refreshBtn').addEventListener('click', refreshData);
+  document.getElementById('bellBtn').addEventListener('click', openNotice);
+  var qn = document.getElementById('quickNotice');
+  if (qn) qn.addEventListener('click', openNotice);
+  document.querySelectorAll('#app .brow[data-cat]').forEach(function(row) {
+    row.addEventListener('click', function() {
+      var n = row.dataset.cat;
+      if (HOME_OPEN[n]) delete HOME_OPEN[n]; else HOME_OPEN[n] = true;
+      var y = window.scrollY;
+      renderHome();
+      window.scrollTo(0, y);
+    });
+  });
+}
+
+/* ---------- 履歴 ---------- */
+function renderHistory() {
+  var config = STATE.config, log = STATE.log;
+  var weeklyNames = {};
+  config.categories.forEach(function(c) { if (c.weeklyBudget > 0) weeklyNames[c.name] = true; });
+  var all = log.filter(function(e) { return e.date && e.date.slice(0, 7) === SELECTED_MONTH; });
+  var cats = [];
+  all.forEach(function(e) { if (cats.indexOf(e.category) === -1) cats.push(e.category); });
+  if (HIST_FILTER && cats.indexOf(HIST_FILTER) === -1) HIST_FILTER = '';
+  var entries = all.filter(function(e) { return !HIST_FILTER || e.category === HIST_FILTER; })
     .sort(function(a, b) {
       if (a.date !== b.date) return a.date < b.date ? 1 : -1;
       return (a.createdAt || '') < (b.createdAt || '') ? 1 : -1;
     });
-  var recent = monthEntries.map(function(e) {
-    return '<tr class="recent-row"><td style="white-space:nowrap;">' + escapeHtml(mdw(parseYmd(e.date))) + '</td><td>' + escapeHtml(e.payer) + '</td><td class="wrap">' + escapeHtml(e.category) + (e.riceAmount ? '<br><span style="font-size:11px; color:var(--muted);">うちお米代 ' + fmtYen(e.riceAmount) + '</span>' : '') +
-      (fundOf(e.category) ? '<br><span style="font-size:11px; color:var(--muted);">' + escapeHtml(fundOf(e.category)) + 'から' + (e.fundMovedAt ? '・振替済み' : '') + '</span>' : '') +
-      (weeklyCategoryNames[e.category] ? '<br><span style="font-size:11px; color:var(--blue);">' + escapeHtml(weekRangeShort(budgetWeekMonday(e))) + '分</span>' : '') + '</td><td>' + fmtYen(e.amount) + '</td><td>' + escapeHtml(e.paymentMethod) + '</td><td class="wrap">' + escapeHtml(e.memo || '') + '</td>' +
-      '<td class="op-cell"><button type="button" class="icon-btn edit" data-edit="' + escapeHtml(e.id) + '">✎</button><button type="button" class="icon-btn danger" data-del="' + escapeHtml(e.id) + '">✕</button></td></tr>';
+  var total = entries.reduce(function(s, e) { return s + Number(e.amount); }, 0);
+  var days = [], byDay = {};
+  entries.forEach(function(e) {
+    if (!byDay[e.date]) { byDay[e.date] = []; days.push(e.date); }
+    byDay[e.date].push(e);
+  });
+  var showPayer = config.payers.length > 1;
+  var listHtml = days.map(function(day) {
+    var sum = byDay[day].reduce(function(s, e) { return s + Number(e.amount); }, 0);
+    return '<div class="day"><b>' + escapeHtml(mdw(parseYmd(day))) + '</b><span class="num">' + fmtYen(sum) + '</span></div><div class="list">' +
+      byDay[day].map(function(e) {
+        var fund = fundOf(e.category);
+        var sub = [];
+        if (e.memo) sub.push('<span>' + escapeHtml(e.category) + '</span>');
+        if (showPayer) sub.push('<span>' + escapeHtml(e.payer) + '</span>');
+        sub.push('<span style="display:inline-flex;" title="' + escapeHtml(e.paymentMethod) + '">' + icon(String(e.paymentMethod).indexOf('現金') !== -1 ? 'cash' : 'card', 13) + '</span>');
+        if (e.riceAmount) sub.push('<span>お米 ' + fmtYen(e.riceAmount) + '</span>');
+        if (weeklyNames[e.category]) sub.push('<span style="color:var(--tab-on);">' + escapeHtml(weekRangeShort(budgetWeekMonday(e))) + '分</span>');
+        if (fund) sub.push('<span class="tag' + (e.fundMovedAt ? ' done' : '') + '">' + icon('swap', 11, 2.2) + escapeHtml(fund) + (e.fundMovedAt ? '・済' : '') + '</span>');
+        return '<div class="lrow tap" data-edit="' + escapeHtml(e.id) + '">' + catIcon(e.category, 18) +
+          '<div><div class="t1">' + escapeHtml(e.memo || e.category) + '</div><div class="t2">' + sub.join('') + '</div></div>' +
+          '<div class="am num">' + fmtYen(e.amount) + '</div></div>';
+      }).join('') + '</div>';
   }).join('');
 
-  // 月選択セレクト: ログに存在する月 + 常に今月を候補にする
-  var monthsSet = {};
-  log.forEach(function(e) { if (e.date) monthsSet[e.date.slice(0, 7)] = true; });
-  monthsSet[localMonthKey(today)] = true;
-  var monthOptions = Object.keys(monthsSet).sort().reverse().map(function(m) { return optionHtml(m, m === SELECTED_MONTH); }).join('');
-
   document.getElementById('app').innerHTML =
-    fundNoticeHtml() +
-    '<div class="card">' +
-      '<div class="card-head"><h2>予算状況</h2>' +
-        '<div style="display:flex; gap:6px; align-items:center;">' +
-          '<select id="monthSelect" style="width:auto; padding:5px 8px; font-size:14px;">' + monthOptions + '</select>' +
-          '<button type="button" id="refreshBtn">⟳ 更新</button>' +
-        '</div>' +
+    '<div class="hero short">' +
+      heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect', '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>') +
+      '<div class="cap">使用金額' + (HIST_FILTER ? '(' + escapeHtml(HIST_FILTER) + ')' : '') + '</div>' + bigYen(total) +
+      '<div class="saved num">' + entries.length + '件</div>' +
+    '</div>' +
+    (cats.length > 1 ? '<div class="filters"><button type="button" class="fchip' + (HIST_FILTER ? '' : ' on') + '" data-filter="">すべて</button>' +
+      cats.map(function(n) {
+        return '<button type="button" class="fchip' + (HIST_FILTER === n ? ' on' : '') + '" data-filter="' + escapeHtml(n) + '"><span style="color:' + (HIST_FILTER === n ? '#fff' : catStyle(n)[1]) + ';">' + icon(catStyle(n)[0], 14) + '</span>' + escapeHtml(n) + '</button>';
+      }).join('') + '</div>' : '') +
+    (listHtml || '<div class="card"><div class="empty-note">この月の入力はまだありません</div></div>');
+
+  document.getElementById('monthSelect').addEventListener('change', function() {
+    SELECTED_MONTH = this.value;
+    WEEK_VIEW = null;
+    render();
+  });
+  document.getElementById('refreshBtn').addEventListener('click', refreshData);
+  document.querySelectorAll('#app [data-filter]').forEach(function(b) {
+    b.addEventListener('click', function() { HIST_FILTER = b.dataset.filter; renderHistory(); });
+  });
+  document.querySelectorAll('#app [data-edit]').forEach(function(row) {
+    row.addEventListener('click', function() { openInput(row.dataset.edit); });
+  });
+}
+
+/* ---------- 設定 ---------- */
+function renderSettings() {
+  var theme = themeSetting();
+  function seg(name, items, current, two) {
+    return '<div class="seg' + (two ? ' two' : '') + '">' + items.map(function(x) {
+      return '<button type="button" data-' + name + '="' + x[0] + '"' + (x[0] === current ? ' class="active"' : '') + '>' + icon(x[1], 20) + x[2] + '</button>';
+    }).join('') + '</div>';
+  }
+  var mail = storageGet(LOGIN_HINT_KEY) || '';
+  document.getElementById('app').innerHTML =
+    '<div class="hero title"><h1>設定</h1></div>' +
+    '<div class="section-label"><span>画面の色</span></div>' +
+    '<div class="sgrp">' + seg('theme', [['auto', 'phone', '自動'], ['light', 'sun', '明るい色'], ['dark', 'moon', '濃い色']], theme) +
+      '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
+    '<div class="section-label"><span>表示する家計</span></div>' +
+    '<div class="sgrp">' + seg('space', [['shared', 'people', '共通'], ['personal', 'user', '個人']], IS_PERSONAL ? 'personal' : 'shared', true) + '</div>' +
+    '<div class="section-label"><span>アプリ</span></div>' +
+    '<div class="sgrp">' +
+      '<div class="srow"><span class="l">' + icon('user', 20) + 'Googleアカウント</span><span class="r">' + escapeHtml(mail || 'ログイン中') + '</span></div>' +
+      '<button type="button" class="srow" id="settingsRefresh"><span class="l">' + icon('refresh', 20) + 'データを読み込み直す</span><span class="r">' + icon('arrow', 14) + '</span></button>' +
+      '<button type="button" class="srow" id="historyBtn"><span class="l">' + icon('clock', 20) + '更新履歴</span><span class="r"><span class="num">' + escapeHtml(APP_VERSION) + '</span>' + icon('arrow', 14) + '</span></button>' +
+      '<button type="button" class="srow" id="logoutBtn"><span class="l">' + icon('exit', 20) + 'ログアウト</span><span class="r">' + icon('arrow', 14) + '</span></button>' +
+    '</div>';
+  document.querySelectorAll('#app [data-theme]').forEach(function(b) {
+    b.addEventListener('click', function() {
+      if (b.dataset.theme === 'auto') storageRemove(THEME_KEY); else storageSet(THEME_KEY, b.dataset.theme);
+      applyTheme();
+      renderSettings();
+    });
+  });
+  document.querySelectorAll('#app [data-space]').forEach(function(b) {
+    b.addEventListener('click', function() {
+      var personal = b.dataset.space === 'personal';
+      if (personal === IS_PERSONAL) return;
+      if (personal) storageSet(SPACE_KEY, 'personal'); else storageRemove(SPACE_KEY);
+      location.reload();
+    });
+  });
+  document.getElementById('settingsRefresh').addEventListener('click', async function() {
+    await refreshData();
+    showToast('読み込み直しました');
+  });
+  document.getElementById('historyBtn').addEventListener('click', function() { showWhatsNew(true); });
+  document.getElementById('logoutBtn').addEventListener('click', function() {
+    if (confirm('ログアウトしますか?')) logout();
+  });
+}
+
+async function refreshData() {
+  var btn = document.getElementById('refreshBtn');
+  if (btn) btn.disabled = true;
+  try {
+    var data = await getInitialData();
+    STATE.config = data.config;
+    STATE.log = data.log;
+    render();
+    flushPending({ allowLogin: true });
+  } catch (err) {
+    if (btn) btn.disabled = false;
+    alert(err.message || String(err));
+  }
+}
+
+/* ---------- 入力(下から出る画面) ---------- */
+function usageExcept(category, month, exceptId) {
+  var sum = 0;
+  STATE.log.forEach(function(e) {
+    if (e.id === exceptId || e.category !== category || !e.date || e.date.slice(0, 7) !== month) return;
+    sum += budgetAmount(e);
+  });
+  return sum;
+}
+
+function openInput(editId) {
+  var config = STATE.config, log = STATE.log;
+  var editingEntry = editId ? log.find(function(e) { return e.id === editId; }) : null;
+  EDITING_ID = editingEntry ? editingEntry.id : null;
+
+  var savedPayer = storageGet('lastPayer' + SPACE_KEY_SUFFIX) || config.payers[0];
+  var savedMethod = storageGet('lastMethod' + SPACE_KEY_SUFFIX) || config.paymentMethods[0];
+  var todayStr = ymd(new Date());
+  var defaultDate = editingEntry ? editingEntry.date : todayStr;
+  var defaultPayer = editingEntry ? editingEntry.payer : savedPayer;
+  var defaultMethod = editingEntry ? editingEntry.paymentMethod : savedMethod;
+  var defaultAmount = editingEntry ? editingEntry.amount : '';
+  var defaultMemo = editingEntry ? (editingEntry.memo || '') : '';
+  var defaultRice = editingEntry ? (editingEntry.riceAmount || '') : '';
+  var riceCategoryNames = {}, weeklyCategoryNames = {};
+  config.categories.forEach(function(c) {
+    if (c.riceBudget > 0) riceCategoryNames[c.name] = true;
+    if (c.weeklyBudget > 0) weeklyCategoryNames[c.name] = true;
+  });
+  var defaultWeekChoice = editingEntry ? (editingEntry.budgetWeek || defaultBudgetWeek(editingEntry.date)) : null;
+
+  // 選べるカテゴリは「予算表示対象(config.categories)」ではなく「全カテゴリ(config.allCategories)」。
+  // 予算が確定していないカテゴリでも支払いが発生することがあり、その記録漏れを防ぐため
+  var selectable = (config.allCategories || config.categories).slice();
+  var defaultCategory = editingEntry ? editingEntry.category : (selectable[0] ? selectable[0].name : '');
+  // 編集対象のカテゴリが今の選択肢に無い場合は、気づかず別カテゴリに変わってしまわないよう、その場限りで足す
+  if (defaultCategory && !selectable.some(function(c) { return c.name === defaultCategory; })) {
+    selectable.unshift({ parent: '', name: defaultCategory });
+  }
+  var useCount = {};
+  log.forEach(function(e) { useCount[e.category] = (useCount[e.category] || 0) + 1; });
+  var chipOrder = selectable.map(function(c, i) { return { c: c, i: i }; }).sort(function(a, b) {
+    return ((useCount[b.c.name] || 0) - (useCount[a.c.name] || 0)) || (a.i - b.i);
+  }).map(function(x) { return x.c; });
+  // 新しく記録するときは、いちばんよく使うカテゴリを最初に選んでおく
+  if (!editingEntry && chipOrder[0]) defaultCategory = chipOrder[0].name;
+  var chips = chipOrder.map(function(c) {
+    return '<button type="button" class="chip' + (c.name === defaultCategory ? ' on' : '') + '" data-cat="' + escapeHtml(c.name) + '">' + catIcon(c.name, 14) + escapeHtml(c.name) + '</button>';
+  }).join('');
+  var categoryOptions = selectable.map(function(c) { return optionHtml(c.name, c.name === defaultCategory); }).join('');
+  var payerOptions = config.payers.map(function(p) { return optionHtml(p, p === defaultPayer); }).join('');
+  var methodOptions = config.paymentMethods.map(function(m) { return optionHtml(m, m === defaultMethod); }).join('');
+  var onePayer = config.payers.length === 1;
+
+  openSheet('input',
+    '<div class="grab"></div>' +
+    '<div class="sheet-head"><span>' + (editingEntry ? '記録を直す' : '支払いを記録') + '</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
+    '<form id="entryForm">' +
+      '<div class="amt-box"><span>¥</span><input type="number" class="amt-input num" id="f_amount" inputmode="numeric" placeholder="0" value="' + escapeHtml(defaultAmount) + '" aria-label="金額"><i></i></div>' +
+      '<div class="chips" id="catChips">' + chips + '</div>' +
+      '<select id="f_category" hidden>' + categoryOptions + '</select>' +
+      '<div class="ctx" id="ctx"></div>' +
+      // 週予算のあるカテゴリ(スーパー)のときだけ出す。どの週の予算に入れるか
+      '<div class="field" id="weekBox" style="display:none;"><label>週予算に入れる週(月〜日)</label>' +
+        '<div style="display:flex; gap:6px;">' +
+          '<button type="button" class="week-opt" data-week="this"></button>' +
+          '<button type="button" class="week-opt" data-week="next"></button>' +
+        '</div></div>' +
+      // お米枠のあるカテゴリ(スーパー)のときだけ出す。チェックするとお米代の欄が開く
+      '<div class="field" id="riceBox" style="display:none;">' +
+        '<label class="check-row"><input type="checkbox" id="f_hasRice"' + (defaultRice ? ' checked' : '') + '>お米を含む</label>' +
+        '<div id="riceAmountBox" style="margin-top:8px;' + (defaultRice ? '' : ' display:none;') + '"><label>お米代</label><input type="number" id="f_rice" inputmode="numeric" placeholder="0" value="' + escapeHtml(defaultRice || '') + '"></div>' +
       '</div>' +
-      '<div class="kpi-row">' +
-        '<div class="kpi"><div class="label">予算</div><div class="value">' + fmtYen(totalBudget) + '</div></div>' +
-        '<div class="kpi"><div class="label">使用</div><div class="value">' + fmtYen(totalUsed) + '</div></div>' +
-        '<div class="kpi"><div class="label">のこり</div><div class="value ' + (remaining < 0 ? 'bad' : 'good') + '">' + fmtYen(remaining) + '</div></div>' +
+      '<div class="meta">' +
+        '<div>' + icon('week', 16).replace('class="i"', 'class="i lead"') + '<input type="date" id="f_date" value="' + escapeHtml(defaultDate) + '" aria-label="日付"></div>' +
+        '<div class="pick" data-pick="f_method">' + config.paymentMethods.map(function(m) {
+          return '<button type="button" data-value="' + escapeHtml(m) + '">' + icon(String(m).indexOf('現金') !== -1 ? 'cash' : 'card', 16) + escapeHtml(m) + '</button>';
+        }).join('') + '</div>' +
+        '<div class="pick wide" data-pick="f_payer"' + (onePayer ? ' style="display:none;"' : '') + '>' + config.payers.map(function(p) {
+          return '<button type="button" data-value="' + escapeHtml(p) + '">' + icon('user', 16) + escapeHtml(p) + '</button>';
+        }).join('') + '</div>' +
+        '<select id="f_payer" hidden>' + payerOptions + '</select><select id="f_method" hidden>' + methodOptions + '</select>' +
       '</div>' +
-    '</div>' +
+      '<div class="memo-box">' + icon('pen', 15) + '<input type="text" id="f_memo" placeholder="メモ" value="' + escapeHtml(defaultMemo) + '" aria-label="メモ"></div>' +
+      '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新する' : '記録する') + '</button>' +
+      (editingEntry ? '<button type="button" class="btn danger" id="deleteBtn">この記録を削除</button>' : '') +
+      '<div class="msg" id="msg"></div>' +
+    '</form>');
+  bindSheetCommon();
 
-    '<div class="card">' +
-      '<div class="card-head"><h2>' + (editingEntry ? '記録の編集' : '入力') + '</h2>' +
-        '<span style="font-size:13px; font-weight:700; color:var(--navy);">今日 ' + (today.getMonth() + 1) + '月' + today.getDate() + '日(' + WEEKDAYS[today.getDay()] + ')</span></div>' +
-      (editingEntry ? '<div class="edit-banner"><span>この記録を編集中です</span><button type="button" id="cancelEditBtn">キャンセル</button></div>' : '') +
-      '<form id="entryForm">' +
-        '<div class="row2">' +
-          '<div class="field"><label>日付 <span id="f_date_wd" style="color:var(--blue);"></span></label><input type="date" id="f_date" value="' + escapeHtml(defaultDate) + '"></div>' +
-          '<div class="field"' + (config.payers.length === 1 ? ' style="display:none;"' : '') + '><label>支払者</label><select id="f_payer">' + payerOptions + '</select></div>' +
-        '</div>' +
-        '<div class="field"><label>カテゴリ</label><select id="f_category">' + categoryOptions + '</select>' +
-          '<div id="catHint" style="display:none; font-size:12px; color:var(--muted); margin-top:4px;"></div></div>' +
-        // 週予算のあるカテゴリ(スーパー)のときだけ出す。どの週の予算に入れるか
-        '<div class="field" id="weekBox" style="display:none;"><label>週予算に入れる週(月〜日)</label>' +
-          '<div class="week-toggle" style="display:flex; gap:6px;">' +
-            '<button type="button" class="week-opt" data-week="this"></button>' +
-            '<button type="button" class="week-opt" data-week="next"></button>' +
-          '</div></div>' +
-        // お米枠のあるカテゴリ(スーパー)のときだけ出す。チェックするとお米代の欄が開く
-        '<div class="field" id="riceBox" style="display:none;">' +
-          '<label style="display:flex; align-items:center; gap:6px; font-size:13px; color:var(--navy);"><input type="checkbox" id="f_hasRice" style="width:auto; margin:0;"' + (defaultRice ? ' checked' : '') + '>お米を含む</label>' +
-          '<div id="riceAmountBox" style="margin-top:6px;' + (defaultRice ? '' : ' display:none;') + '"><label>お米代</label><input type="number" id="f_rice" inputmode="numeric" placeholder="0" value="' + escapeHtml(defaultRice || '') + '"></div>' +
-        '</div>' +
-        '<div class="row2">' +
-          '<div class="field"><label>金額</label><input type="number" id="f_amount" inputmode="numeric" placeholder="0" value="' + escapeHtml(defaultAmount) + '"></div>' +
-          '<div class="field"><label>支払い方法</label><select id="f_method">' + methodOptions + '</select></div>' +
-        '</div>' +
-        '<div class="field"><label>メモ(任意)</label><input type="text" id="f_memo" placeholder="" value="' + escapeHtml(defaultMemo) + '"></div>' +
-        '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新' : '確定') + '</button>' +
-        (editingEntry ? '<button type="button" class="btn ghost" id="cancelEditBtn2">キャンセルして新規入力に戻る</button>' : '') +
-        '<div class="msg" id="msg"></div>' +
-      '</form>' +
-    '</div>' +
-
-    '<div class="card">' +
-      '<h2>カテゴリ別 予算消化(' + SELECTED_MONTH + ')</h2>' +
-      (catRows || '<div style="font-size:13px;color:var(--muted)">表示できるカテゴリがありません</div>') +
-    '</div>' +
-
-    '<div class="card">' +
-      '<h2>予算対象外のカテゴリ(' + SELECTED_MONTH + ')</h2>' +
-      (otherRows || '<div style="font-size:13px;color:var(--muted)">この月はまだありません</div>') +
-    '</div>' +
-
-    '<div class="card">' +
-      '<h2>入力一覧(' + SELECTED_MONTH + ')</h2>' +
-      '<div class="table-scroll"><table><thead><tr><th>日付</th><th>支払者</th><th>カテゴリ</th><th>金額</th><th>方法</th><th>メモ</th><th></th></tr></thead>' +
-      '<tbody>' + (recent || '<tr><td colspan="7" style="color:var(--muted)">この月の入力はまだありません</td></tr>') + '</tbody></table></div>' +
-    '</div>' +
-
-    '<div class="footer-link"><button type="button" id="historyBtn">更新履歴</button> <button type="button" id="logoutBtn">ログアウト</button></div>';
-
-  document.getElementById('entryForm').addEventListener('submit', onSubmit);
   var catSel = document.getElementById('f_category');
   var hasRiceCb = document.getElementById('f_hasRice');
+  var amountEl = document.getElementById('f_amount');
+  var riceEl = document.getElementById('f_rice');
+  var dateInput = document.getElementById('f_date');
+  var weekChoice = defaultWeekChoice, weekChosenByHand = !!editingEntry;
+
   function syncRiceBox() {
     var show = !!riceCategoryNames[catSel.value];
     document.getElementById('riceBox').style.display = show ? '' : 'none';
     document.getElementById('riceAmountBox').style.display = (show && hasRiceCb.checked) ? '' : 'none';
   }
-  catSel.addEventListener('change', syncRiceBox);
-  hasRiceCb.addEventListener('change', syncRiceBox);
-  syncRiceBox();
-  // カテゴリの説明(config.hints)と、積立から払うカテゴリであることを、選択欄の下に出す
-  function syncCatHint() {
-    var fund = fundOf(catSel.value);
-    var hint = (config.hints && config.hints[catSel.value]) || '';
-    var text = (fund ? fund + 'から払います。' : '') + hint;
-    var el = document.getElementById('catHint');
-    el.textContent = text;
-    el.style.display = text ? '' : 'none';
-  }
-  catSel.addEventListener('change', syncCatHint);
-  syncCatHint();
-
   // 今週分/来週分: 日付が変わるたびに週の日付を表示し直す。手で選ぶまでは日付から自動で決める
-  var dateInput = document.getElementById('f_date');
-  var weekChoice = defaultWeekChoice, weekChosenByHand = !!editingEntry;
   function syncWeekBox() {
     var show = !!weeklyCategoryNames[catSel.value] && !!dateInput.value;
     document.getElementById('weekBox').style.display = show ? '' : 'none';
@@ -1205,96 +1507,102 @@ function render() {
     var mon = mondayOf(parseYmd(dateInput.value));
     // 「今週・来週」と呼べるのは今週の日付のときだけ。それ以外の日付は期間だけを表示する
     var isThisWeek = ymd(mon) === ymd(mondayOf(new Date()));
-    document.querySelectorAll('.week-opt').forEach(function(b) {
+    document.querySelectorAll('#sheet .week-opt').forEach(function(b) {
       var isNext = b.dataset.week === 'next';
       b.textContent = (isThisWeek ? (isNext ? '来週分 ' : '今週分 ') : '') + weekRangeShort(isNext ? addDays(mon, 7) : mon);
       b.classList.toggle('active', b.dataset.week === weekChoice);
     });
   }
-  document.querySelectorAll('.week-opt').forEach(function(b) {
-    b.addEventListener('click', function() { weekChoice = b.dataset.week; weekChosenByHand = true; syncWeekBox(); });
-  });
-  catSel.addEventListener('change', syncWeekBox);
-  dateInput.addEventListener('change', syncWeekBox);
-  syncWeekBox();
-  function syncDateWeekday() {
-    document.getElementById('f_date_wd').textContent = dateInput.value ? WEEKDAYS[parseYmd(dateInput.value).getDay()] + '曜日' : '';
+  // 選んだカテゴリの残りと、記録したあとの残り
+  function syncCtx() {
+    var cat = catSel.value, el = document.getElementById('ctx');
+    var c = config.categories.find(function(x) { return x.name === cat && x.budget > 0; });
+    var fund = fundOf(cat);
+    var hint = (config.hints && config.hints[cat]) || '';
+    var head = '<span class="who">' + catIcon(cat, 16) + escapeHtml(cat) + '</span>';
+    if (!c) {
+      el.innerHTML = '<div class="t">' + head + (fund ? '<span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span>' : '') + '</div>' +
+        '<div class="note">' + escapeHtml((fund ? fund + 'から払います。記録すると、振替のお知らせが出ます。' : '予算のないカテゴリです。') + hint) + '</div>';
+      return;
+    }
+    var amount = Number(amountEl.value) || 0;
+    var showRice = !!riceCategoryNames[cat] && hasRiceCb.checked;
+    var add = Math.max(0, amount - (showRice ? (Number(riceEl.value) || 0) : 0));
+    var month = (dateInput.value || todayStr).slice(0, 7);
+    var used = usageExcept(cat, month, EDITING_ID);
+    var rem = c.budget - used, rem2 = rem - add;
+    var p = Math.min(100, used / c.budget * 100), p2 = Math.min(100, (used + add) / c.budget * 100);
+    var weekHtml = '';
+    if (c.weeklyBudget > 0 && dateInput.value) {
+      var mon = mondayOf(parseYmd(dateInput.value));
+      if (weekChoice === 'next') mon = addDays(mon, 7);
+      var others = log.filter(function(e) { return e.id !== EDITING_ID; });
+      var wRem = c.weeklyBudget - weeklyStatus(c, others, mon).spent;
+      weekHtml = '<span>' + icon('week', 14) + '<b class="num">' + fmtYen(wRem) + '</b>' +
+        (add ? '<span style="color:var(--muted);">' + icon('arrow', 12) + '</span><b class="num"' + (wRem - add < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem - add) + '</b>' : '') + '</span>';
+    }
+    el.innerHTML = '<div class="t">' + head +
+      '<span class="flow num">' + (add
+        ? '<span class="from">' + fmtYen(rem) + '</span><span style="color:var(--muted);">' + icon('arrow', 16) + '</span><span style="color:' + (rem2 < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + fmtYen(rem2) + '</span>'
+        : '<span style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + fmtYen(rem) + '</span>') + '</span></div>' +
+      '<div class="mt"><i style="width:' + p2 + '%; background:' + pctColor((used + add) / c.budget * 100) + '; opacity:.4;"></i><i style="width:' + p + '%; background:' + pctColor(used / c.budget * 100) + ';"></i></div>' +
+      '<div class="s"><span class="num">' + fmtYen(used + add) + ' / ' + numFmt(c.budget) + '</span>' + weekHtml + '</div>' +
+      (hint ? '<div class="note">' + escapeHtml(hint) + '</div>' : '');
   }
-  dateInput.addEventListener('change', syncDateWeekday);
-  dateInput.addEventListener('input', syncDateWeekday);
-  syncDateWeekday();
+  function syncChips() {
+    document.querySelectorAll('#catChips .chip').forEach(function(b) { b.classList.toggle('on', b.dataset.cat === catSel.value); });
+  }
+  function syncAll() { syncRiceBox(); syncWeekBox(); syncChips(); syncCtx(); }
+  // 支払い方法・支払者は、押して選ぶボタン(値は隠した選択欄に入れる)
+  document.querySelectorAll('#sheet .pick').forEach(function(box) {
+    var sel = document.getElementById(box.dataset.pick);
+    function sync() { box.querySelectorAll('button').forEach(function(b) { b.classList.toggle('active', b.dataset.value === sel.value); }); }
+    box.querySelectorAll('button').forEach(function(b) {
+      b.addEventListener('click', function() { sel.value = b.dataset.value; sync(); });
+    });
+    sync();
+  });
+  // 金額欄の幅を、入力した桁数に合わせる
+  function syncAmountWidth() { amountEl.style.width = Math.max(1, String(amountEl.value || '').length || 1) * 0.62 + 0.2 + 'em'; }
+  amountEl.addEventListener('input', syncAmountWidth);
+  syncAmountWidth();
+
+  document.querySelectorAll('#catChips .chip').forEach(function(b) {
+    b.addEventListener('click', function() {
+      catSel.value = b.dataset.cat;
+      syncAll();
+    });
+  });
+  hasRiceCb.addEventListener('change', syncAll);
+  riceEl.addEventListener('input', syncCtx);
+  amountEl.addEventListener('input', syncCtx);
+  dateInput.addEventListener('change', syncAll);
+  document.querySelectorAll('#sheet .week-opt').forEach(function(b) {
+    b.addEventListener('click', function() { weekChoice = b.dataset.week; weekChosenByHand = true; syncWeekBox(); syncCtx(); });
+  });
   STATE.getWeekChoice = function() {
     return document.getElementById('weekBox').style.display !== 'none' ? weekChoice : null;
   };
-  document.querySelectorAll('[data-edit]').forEach(function(btn) {
-    btn.addEventListener('click', function() { startEdit(btn.dataset.edit); });
-  });
-  document.querySelectorAll('[data-fund-moved]').forEach(function(btn) {
-    btn.addEventListener('click', function() {
-      var fund = btn.dataset.fundMoved;
-      if (!confirm(fund + ' から代表口座へ ' + fmtYen(Number(btn.dataset.fundTotal)) + ' を振り替えましたか?')) return;
-      try {
-        markFundMoved(fund);
-        render();
-        flushPending({ allowLogin: true });
-      } catch (err) {
-        alert(err.message || String(err));
-      }
-    });
-  });
-  document.querySelectorAll('[data-del]').forEach(function(btn) {
-    btn.addEventListener('click', function() { onDelete(btn.dataset.del); });
-  });
-  var cancelBtn = document.getElementById('cancelEditBtn');
-  if (cancelBtn) cancelBtn.addEventListener('click', cancelEdit);
-  var cancelBtn2 = document.getElementById('cancelEditBtn2');
-  if (cancelBtn2) cancelBtn2.addEventListener('click', cancelEdit);
-  document.getElementById('refreshBtn').addEventListener('click', refreshData);
-  document.getElementById('monthSelect').addEventListener('change', function() {
-    SELECTED_MONTH = this.value;
-    WEEK_VIEW = null;
-    render();
-  });
-  document.getElementById('logoutBtn').addEventListener('click', function() {
-    if (confirm('ログアウトしますか?')) logout();
-  });
-  document.getElementById('historyBtn').addEventListener('click', function() { showWhatsNew(true); });
+  syncAll();
+  var chipOn = document.querySelector('#catChips .chip.on');
+  if (chipOn && chipOn.scrollIntoView) chipOn.scrollIntoView({ block: 'nearest', inline: 'center' });
+
+  document.getElementById('entryForm').addEventListener('submit', onSubmit);
+  var del = document.getElementById('deleteBtn');
+  if (del) del.addEventListener('click', function() { onDelete(EDITING_ID); });
+  if (!editingEntry) setTimeout(function() { amountEl.focus(); }, 60);
 }
 
-async function refreshData() {
-  var btn = document.getElementById('refreshBtn');
-  if (btn) { btn.disabled = true; btn.textContent = '更新中...'; }
-  try {
-    var data = await getInitialData();
-    STATE.config = data.config;
-    STATE.log = data.log;
-    render();
-    flushPending({ allowLogin: true });
-  } catch (err) {
-    if (btn) { btn.disabled = false; btn.textContent = '⟳ 更新'; }
-    alert(err.message || String(err));
-  }
-}
-
-function startEdit(id) {
-  EDITING_ID = id;
-  render();
-  window.scrollTo({ top: 0, behavior: 'smooth' });
-}
-
-function cancelEdit() {
-  EDITING_ID = null;
-  render();
-}
+function startEdit(id) { openInput(id); }
+function cancelEdit() { closeSheet(); }
 
 async function onDelete(id) {
-  if (!confirm('この記録を削除しますか?')) return;
+  if (!id || !confirm('この記録を削除しますか?')) return;
   try {
     deleteEntry(id);
-    if (EDITING_ID === id) EDITING_ID = null;
+    closeSheet();
     render();
-    var m = document.getElementById('msg');
-    if (m) { m.className = 'msg ok'; m.textContent = '削除しました'; }
+    showToast('削除しました');
     flushPending({ allowLogin: true });
   } catch (err) {
     alert(err.message || String(err));
@@ -1303,7 +1611,6 @@ async function onDelete(id) {
 
 async function onSubmit(ev) {
   ev.preventDefault();
-  var btn = document.getElementById('submitBtn');
   var msg = document.getElementById('msg');
   msg.className = 'msg';
   msg.textContent = '';
@@ -1328,15 +1635,11 @@ async function onSubmit(ev) {
   var wasEditing = !!EDITING_ID;
   try {
     if (wasEditing) updateEntry(EDITING_ID, entry); else submitEntry(entry);
-    EDITING_ID = null;
-    render();
-    var m = document.getElementById('msg');
     var fund = fundOf(entry.category);
-    if (m) {
-      m.className = 'msg ok';
-      m.textContent = (wasEditing ? '更新しました' : '記録しました') +
-        (fund ? '。' + fund + ' から代表口座へ ' + fmtYen(Number(entry.amount)) + ' を振り替えてください(画面のいちばん上の「振替のお知らせ」に残ります)' : '');
-    }
+    closeSheet();
+    render();
+    showToast((wasEditing ? '更新しました' : '記録しました') +
+      (fund ? '。' + fund + ' から代表口座へ ' + fmtYen(Number(entry.amount)) + ' を振り替えてください(ベルの印から確認できます)' : ''));
     flushPending({ allowLogin: true });
   } catch (err) {
     msg.className = 'msg err';
@@ -1360,7 +1663,7 @@ var DASH = { asset: null, savedAt: null, month: null, expanded: {} };
 
 function switchView(view) {
   VIEW = view;
-  document.querySelectorAll('#tabs button').forEach(function(b) {
+  document.querySelectorAll('#tabs button[data-view]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.view === view);
   });
   window.scrollTo(0, 0);
@@ -1576,8 +1879,21 @@ function cardDueForMonth(a, account, month) {
   };
 }
 
+// 積立・生活防衛資金から払う扱いの支出(PC版と同じ判定)。カテゴリの fundPaId、取引ごとの上書き t.fundPaId
+function fundPaName(a, id) {
+  var pa = (a.purposeAccounts || []).filter(function(p) { return p.id === id; })[0];
+  return pa ? pa.name : '';
+}
+function txFundPaId(a, t) {
+  if (t.category === TRANSFER_CATEGORY || t.fundPaId === 'monthly') return '';
+  if (t.fundPaId && fundPaName(a, t.fundPaId)) return t.fundPaId;
+  var c = t.category ? findLeafObj(a, t.category) : null;
+  return c && c.fundPaId && fundPaName(a, c.fundPaId) ? c.fundPaId : '';
+}
+
 function dashTotals(a, month) {
   var catTotals = {}, leafTotals = {}, incomeTotals = {}, totalIncome = 0, riceMonth = 0, cycleMonth = 0;
+  var fundTotal = 0, fundByPa = {}, fundByLeaf = {};
   var snap = a.monthlySnapshots[month];
   (snap ? snap.transactions : []).forEach(function(t) {
     if (t.category === TRANSFER_CATEGORY) return;
@@ -1585,6 +1901,16 @@ function dashTotals(a, month) {
     if (t.amount < 0) {
       var leaf = t.category || 'その他';
       var parent = t.category ? leafToParent(a, t.category) : 'その他';
+      // 積立から払う支出は、毎月の予算の集計から外す(支出合計には含める)
+      var paId = txFundPaId(a, t);
+      if (paId) {
+        var fa = Math.abs(t.amount);
+        fundTotal += fa;
+        fundByPa[paId] = (fundByPa[paId] || 0) + fa;
+        if (!fundByLeaf[leaf]) fundByLeaf[leaf] = {};
+        fundByLeaf[leaf][paId] = (fundByLeaf[leaf][paId] || 0) + fa;
+        return;
+      }
       // お米代はお米枠で別に管理するので、予算の集計からは除く(PC版と同じ)
       var rice = Number(t.riceAmount) || 0;
       riceMonth += rice;
@@ -1599,7 +1925,8 @@ function dashTotals(a, month) {
   });
   var budgetSpend = Object.keys(catTotals).reduce(function(s, k) { return s + catTotals[k]; }, 0);
   return { catTotals: catTotals, leafTotals: leafTotals, incomeTotals: incomeTotals, totalIncome: totalIncome,
-    budgetSpend: budgetSpend, totalSpend: budgetSpend + riceMonth + cycleMonth };
+    budgetSpend: budgetSpend, totalSpend: budgetSpend + riceMonth + cycleMonth + fundTotal,
+    fundTotal: fundTotal, fundByPa: fundByPa, fundByLeaf: fundByLeaf };
 }
 
 // お米枠(PC版と同じ): 開始月から毎月 riceBudget ずつたまり、お米代の分だけ減る
@@ -1620,9 +1947,9 @@ function dashRicePool(a, leaf, month) {
 function dashRiceRowHtml(a, leaf, month) {
   var rp = dashRicePool(a, leaf, month);
   if (!rp) return '';
-  return '<div class="dash-row child" style="cursor:default;"><div class="top"><span class="name">└ お米枠(繰越あり・毎月 +' + fmtYen(leaf.riceBudget) + ')</span>' +
-    '<span class="amt">のこり <span style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
-    '<div class="sub">前月からの繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月分 ' + fmtYen(leaf.riceBudget) + ' − この月のお米代 ' + fmtYen(rp.spentMonth) + '(お米代はスーパーの金額に含みません)</div></div>';
+  return '<div class="dash-row child" style="cursor:default;"><div class="top"><span class="name">└ お米枠</span>' +
+    '<span class="amt">残額 <span style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
+    '<div class="sub">繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月 ' + fmtYen(leaf.riceBudget) + ' − 使用 ' + fmtYen(rp.spentMonth) + '</div></div>';
 }
 
 // 予算バーをタップしたときの明細(PCアプリと同じく、振替・計算対象外もそのまま表示する)
@@ -1656,7 +1983,7 @@ function dashBudgetRow(label, used, budget, opts) {
   var barClass = !hasBudget ? 'none' : (used > budget ? 'bad' : '');
   var rem = budget - used;
   var sub = hasBudget
-    ? 'のこり <span style="font-weight:700; color:' + (rem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rem) + '</span>'
+    ? '残額 <span style="font-weight:700; color:' + (rem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rem) + '</span>'
     : (used > 0 ? '予算未設定' : '');
   return '<div class="dash-row' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
     '<div class="top"><span class="name">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</span>' +
@@ -1679,11 +2006,11 @@ function netWorthChartSvg(a, months) {
   function short(n) { n = Math.round(n); return Math.abs(n) >= 10000 ? (n / 10000).toFixed(0) + '万' : String(n); }
   var path = pts.map(function(p, i) { return (i ? 'L' : 'M') + x(i) + ',' + y(p.v); }).join(' ');
   var svg = '<svg viewBox="0 0 ' + w + ' ' + h + '" style="width:100%; height:auto; display:block;">' +
-    '<line x1="' + padL + '" y1="' + y(0) + '" x2="' + (w - padR) + '" y2="' + y(0) + '" stroke="#DFE2EA" stroke-width="1"/>' +
-    '<path d="' + path + '" fill="none" stroke="#3457D5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
+    '<line x1="' + padL + '" y1="' + y(0) + '" x2="' + (w - padR) + '" y2="' + y(0) + '" stroke="#8A90A3" stroke-opacity=".4" stroke-width="1"/>' +
+    '<path d="' + path + '" fill="none" stroke="#5B74FF" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>';
   var labelEvery = Math.ceil(pts.length / 6);
   pts.forEach(function(p, i) {
-    svg += '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="3" fill="#3457D5"/>';
+    svg += '<circle cx="' + x(i) + '" cy="' + y(p.v) + '" r="3" fill="#5B74FF"/>';
     if (i % labelEvery === 0 || i === pts.length - 1) {
       svg += '<text x="' + x(i) + '" y="' + (h - 6) + '" font-size="10" fill="#8A90A3" text-anchor="middle">' + p.m.slice(2).replace('-', '/') + '</text>';
     }
@@ -1723,7 +2050,19 @@ function renderDashboard() {
   // 今月の予算: 支出全体 → 大項目(子があればタップで子を一括開閉)→ 小項目(タップで明細)
   var totalBudget = 0;
   a.categories.forEach(function(cat) { totalBudget += parentBudget(cat); });
-  var budgetHtml = dashBudgetRow('支出全体', t.budgetSpend, totalBudget, { attrs: ' style="cursor:default;"' });
+  // 「支出全体」は積立から払った分も含む。積立から払った月は、それを除いた「生活費」の行も出す(PC版と同じ)
+  function fundLineHtml(byPa) {
+    if (!byPa) return '';
+    return Object.keys(byPa).map(function(id) {
+      return '<div class="dash-row child" style="cursor:default; border-bottom:0; padding-top:0;"><div class="top"><span class="name" style="color:var(--muted);">└ ' + escapeHtml(fundPaName(a, id)) + 'から払う分</span><span class="amt">' + fmtYen(byPa[id]) + '</span></div></div>';
+    }).join('');
+  }
+  var budgetHtml = dashBudgetRow('支出全体', t.budgetSpend + t.fundTotal, totalBudget, { attrs: ' style="cursor:default;"' });
+  if (t.fundTotal > 0) {
+    budgetHtml += dashBudgetRow('生活費', t.budgetSpend, totalBudget, { attrs: ' style="cursor:default;"' }) +
+      '<div class="dash-row" style="cursor:default;"><div class="top"><span class="name" style="font-weight:400; color:var(--muted);">積立から払った分(' +
+      escapeHtml(Object.keys(t.fundByPa).map(function(id) { return fundPaName(a, id); }).join('、')) + ')</span><span class="amt">' + fmtYen(t.fundTotal) + '</span></div></div>';
+  }
   a.categories.forEach(function(cat) {
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
@@ -1738,6 +2077,7 @@ function renderDashboard() {
         var rowOpts = { child: true, caret: DASH.expanded[key] ? '▲' : '▼', attrs: ' data-key="' + escapeHtml(key) + '"' };
         budgetHtml += isCycleCat(child) ? dashCycleRow(a, child, month, rowOpts)
           : dashBudgetRow(child.name, t.leafTotals[child.name] || 0, child.budget || 0, rowOpts);
+        budgetHtml += fundLineHtml(t.fundByLeaf[child.name]);
         if (DASH.expanded[key]) budgetHtml += dashDetailHtml(a, month, key);
         budgetHtml += dashRiceRowHtml(a, child, month);
       });
@@ -1746,6 +2086,7 @@ function renderDashboard() {
       var catOpts = { caret: DASH.expanded[k] ? '▲' : '▼', attrs: ' data-key="' + escapeHtml(k) + '"' };
       budgetHtml += isCycleCat(cat) ? dashCycleRow(a, cat, month, catOpts)
         : dashBudgetRow(cat.name, t.catTotals[cat.name] || 0, parentBudget(cat), catOpts);
+      budgetHtml += fundLineHtml(t.fundByLeaf[cat.name]);
       if (DASH.expanded[k]) budgetHtml += dashDetailHtml(a, month, k);
     }
   });
@@ -1774,30 +2115,60 @@ function renderDashboard() {
         '<div class="sub" style="text-align:left;">引落とし日 ' + escapeHtml(due.debitDates.join('・')) + ' / 利用月 ' + escapeHtml(due.usageMonths.join('・')) + ' / ' + due.count + '件</div></div>';
     }).join('');
 
-  var monthOptions = months.slice().reverse().map(function(m) { return optionHtml(m, m === month); }).join('');
+  // 見出しのグラフ(純資産の推移)
+  var series = months.map(function(m) { return netWorthForMonth(a, m).total; });
+  var spark = '';
+  if (series.length > 1) {
+    var sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series);
+    if (sMax === sMin) sMax += 1;
+    var pts = series.map(function(v, i) { return (i * 390 / (series.length - 1)).toFixed(1) + ',' + (58 - (v - sMin) / (sMax - sMin) * 44).toFixed(1); });
+    spark = '<svg class="spark" viewBox="0 0 390 70" preserveAspectRatio="none"><path d="M' + pts.join(' L') + ' L390,70 L0,70 Z" fill="rgba(255,255,255,.14)"/>' +
+      '<path d="M' + pts.join(' L') + '" fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+  }
+  // 口座と積立の残高
+  function accRow(iconName, color, name, sub, amount) {
+    return '<div class="lrow">' + tintIcon(iconName, color, 19, 'cic sq') + '<div><div class="t1">' + escapeHtml(name) + '</div>' +
+      (sub ? '<div class="t2 num">' + escapeHtml(sub) + '</div>' : '') + '</div><div class="am num"' + (amount < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(amount) + '</div></div>';
+  }
+  function purposeIcon(name) {
+    if (name.indexOf('防衛') !== -1) return ['shield', '#34D399'];
+    if (name.indexOf('旅行') !== -1) return ['plane', '#38BDF8'];
+    if (name.indexOf('イベント') !== -1 || name.indexOf('祝') !== -1) return ['gift', '#F472B6'];
+    if (name.indexOf('車') !== -1) return ['car', '#EAB308'];
+    if (name.indexOf('医療') !== -1) return ['cross', '#F87171'];
+    return ['dot', '#A78BFA'];
+  }
+  var accHtml = '';
+  (a.accounts || []).forEach(function(acc) {
+    if (acc.type === 'bank') accHtml += accRow('bank', '#7C92FF', acc.name, '', balanceAt(a, acc.id, month));
+    else if (acc.type === 'investment') accHtml += accRow('chart', '#34D399', acc.name, '', balanceAt(a, acc.id, month));
+  });
+  (a.purposeAccounts || []).forEach(function(pa) {
+    var st = purposeIcon(pa.name);
+    accHtml += accRow(st[0], st[1], pa.name, pa.monthlyTransfer ? '+' + fmtYen(pa.monthlyTransfer) + ' / 月' : '', purposeBalanceAtMonthEnd(a, pa, month));
+  });
+  (a.accounts || []).forEach(function(acc) {
+    if (acc.type === 'card') accHtml += accRow('card', '#FB923C', acc.name, 'この月の利用額', -cardCycleTotal(a, acc.id, month));
+  });
+  function tile2(iconName, color, label, value) {
+    return '<div class="tile2"><div class="h">' + tintIcon(iconName, color, 16, 'qi') + label + '</div><div class="v num">' + value + '</div></div>';
+  }
 
   document.getElementById('app').innerHTML =
-    '<div class="card">' +
-      '<div class="card-head"><h2>ダッシュボード(見るだけ)</h2>' +
-        '<div style="display:flex; gap:6px; align-items:center;">' +
-          '<select id="dashMonthSelect" style="width:auto; padding:5px 8px; font-size:14px;">' + monthOptions + '</select>' +
-          '<button type="button" id="dashRefreshBtn">⟳ 更新</button>' +
-        '</div>' +
-      '</div>' +
-      '<div class="kpi-grid">' +
-        tile('純資産合計', fmtYen(nw.total)) +
-        tile('前月比', delta === null ? '—' : (delta >= 0 ? '+' : '') + fmtYen(delta), delta === null ? '' : (delta >= 0 ? 'good' : 'bad')) +
-        tile('今月の支出合計', fmtYen(t.totalSpend)) +
-        tile('今月の収入合計', fmtYen(t.totalIncome)) +
-        tile('カード残高(負債)', fmtYen(nw.liabilities), nw.liabilities > 0 ? 'bad' : '') +
-      '</div>' +
-      '<div class="saved-at">PCの資産管理アプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(CSV取込・分類はPCで行います)</div>' +
+    '<div class="hero" style="padding-bottom:84px;">' +
+      heroTopHtml(months.slice().reverse(), month, 'dashMonthSelect', '<button type="button" class="round-btn" id="dashRefreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>') +
+      '<div class="cap">純資産</div>' + bigYen(nw.total, nw.total < 0 ? 'neg' : '') +
+      (delta === null ? '' : '<div class="chg"><span class="num"><span style="display:inline-flex; transform:rotate(' + (delta >= 0 ? '-45' : '45') + 'deg);">' + icon('arrow', 13, 2.4) + '</span>' + signedYen(delta) + '</span></div>') +
+      spark +
     '</div>' +
+    '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出', fmtYen(t.totalSpend)) + '</div>' +
+    (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
-    ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の残高(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
     '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' +
-    '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>';
+    ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
+    '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
+    '<div class="section-label"><span>PCアプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(取込・分類はPCで行います)</span></div>';
 
   document.getElementById('dashMonthSelect').addEventListener('change', function() {
     DASH.month = this.value;
@@ -1822,8 +2193,11 @@ function renderDashboard() {
   });
 }
 
-document.querySelectorAll('#tabs button').forEach(function(b) {
+document.querySelectorAll('#tabs button[data-view]').forEach(function(b) {
   b.addEventListener('click', function() { switchView(b.dataset.view); });
+});
+document.getElementById('tabAdd').addEventListener('click', function() {
+  if (STATE.config && STATE.log) openInput(null);
 });
 
 /* ============================================================
@@ -1836,8 +2210,16 @@ document.querySelectorAll('#tabs button').forEach(function(b) {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-11-30-2';
+var APP_VERSION = '2026-11-30-3';
 var CHANGELOG = [
+  { version: '2026-11-30-3', title: '画面のデザインを新しくしました', items: [
+    '開くと、今月の「残額」が大きく出ます。その下に、カテゴリごとの残額が並びます(アイコンのまわりの輪が、予算を使った割合です)',
+    '入力は、下のまん中の「+」から。カテゴリを選ぶと、そのカテゴリの残額と、記録したあとの残額が出ます',
+    '入力一覧は「履歴」に移りました。記録を押すと、直したり消したりできます',
+    '下のタブは左から、ホーム・履歴・入力・資産・設定です',
+    '設定で、画面の色(自動・明るい色・濃い色)を選べます。共通/個人の切り替えも設定にあります',
+    '振替のお知らせは、右上のベルの印から開きます'
+  ] },
   { version: '2026-11-30-2', title: 'カテゴリの説明を表示するようにしました', items: [
     'カテゴリを選ぶと、その下に「コンタクトと歯のメンテナンス」のような説明が出ます。どの支払いを積立から払うのかが分かります',
     'スマホから入力しない「自動車ローン」を選択肢から外しました'
