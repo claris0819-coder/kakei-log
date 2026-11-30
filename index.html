@@ -94,8 +94,10 @@
   .brow .nm { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
   .brow .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
   .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
+  .brow .rm small.lb { margin: 0 6px 0 0; }
+  .brow .rm .av { display: inline-block; min-width: 112px; text-align: right; font-variant-numeric: tabular-nums; }
   .over { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; margin-right: 5px; vertical-align: 2px; }
-  .bdetail { padding: 4px 0 14px 60px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+  .bdetail { padding: 4px 0 14px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
   .list > .bdetail:last-child { border-bottom: 0; }
   .bdetail .line { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
   .bdetail .line b { color: var(--navy); font-weight: 600; }
@@ -886,7 +888,7 @@ function weekCardHtml(c, log) {
     '</div>' +
     '<div class="top" style="font-size:12px;"><span style="color:var(--muted);">使用</span><span class="amt">' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span></div>' +
     '<div class="bar-outer"><div class="bar-inner ' + wBarClass + '" style="width:' + wPct + '%"></div></div>' +
-    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">残額 <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(wRem) + '</span>' +
+    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">残り <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(wRem) + '</span>' +
     '(繰越 ' + (w.carryover > 0 ? '+' : '') + fmtYen(w.carryover) + ')</div>';
 }
 
@@ -1188,11 +1190,11 @@ function renderHome() {
   if (weeklyCat && isCurrentMonth) {
     var w = weeklyStatus(weeklyCat, log, mondayOf(new Date()));
     var wRem = weeklyCat.weeklyBudget - w.spent;
-    quick.push('<div>' + tintIcon('week', '#7C92FF', 18, 'qi') + '<span><div class="v num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</div><div class="l">今週</div></span></div>');
+    quick.push('<div>' + tintIcon('week', '#7C92FF', 18, 'qi') + '<span><div class="v num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</div><div class="l">今週の残り</div></span></div>');
   }
   var riceCat = budgetCats.filter(function(c) { return c.riceBudget > 0; })[0];
   var rp = riceCat ? ricePool(riceCat, log, SELECTED_MONTH) : null;
-  if (rp) quick.push('<div>' + tintIcon('rice', '#34D399', 18, 'qi') + '<span><div class="v num"' + (rp.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(rp.remaining) + '</div><div class="l">お米</div></span></div>');
+  if (rp) quick.push('<div>' + tintIcon('rice', '#34D399', 18, 'qi') + '<span><div class="v num"' + (rp.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(rp.remaining) + '</div><div class="l">お米の残り</div></span></div>');
   if (pending.length) quick.push('<button type="button" id="quickNotice">' + tintIcon('swap', '#FBBF24', 18, 'qi') + '<span><div class="v num" style="color:var(--warn)">' + pending.length + '</div><div class="l">振替</div></span></button>');
 
   var groupMembers = {};
@@ -1202,19 +1204,19 @@ function renderHome() {
     var used = usage[c.name] || 0, rem = c.budget - used;
     var html = '<div class="brow" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
       '<div class="nm">' + escapeHtml(c.name) + '</div>' +
-      '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '<small>/ ' + numFmt(c.budget) + '</small></div></div>';
+      '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + '<small class="lb">残り</small><span class="av">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span></div></div>';
     if (!HOME_OPEN[c.name]) return html;
     var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
     var members = c.parent ? groupMembers[c.parent] : null;
     if (members && members.length >= 2) {
       var gB = 0, gU = 0;
       members.forEach(function(m) { gB += m.budget; gU += (usage[m.name] || 0); });
-      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' 残額</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(gB - gU) + '</b></div>';
+      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' 残り</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(gB - gU) + '</b></div>';
     }
     if (c.weeklyBudget > 0) d += '<div class="box week-card" data-category="' + escapeHtml(c.name) + '">' + weekCardHtml(c, log) + '</div>';
     var crp = ricePool(c, log, SELECTED_MONTH);
     if (crp) {
-      d += '<div class="box"><div class="line"><span>お米枠 残額</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(crp.remaining) + '</b></div>' +
+      d += '<div class="box"><div class="line"><span>お米枠 残り</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(crp.remaining) + '</b></div>' +
         '<div>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</div></div>';
     }
     var hint = (config.hints && config.hints[c.name]) || '';
@@ -1239,14 +1241,14 @@ function renderHome() {
         '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
-        ? '<div class="cap">残額</div>' + bigYen(remaining, remaining < 0 ? 'neg' : '') +
-          '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>' + fmtYen(totalUsed) + '</span><span>' + fmtYen(totalBudget) + '</span></div>'
+        ? '<div class="cap">残り</div>' + bigYen(remaining, remaining < 0 ? 'neg' : '') +
+          '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>使用 ' + fmtYen(totalUsed) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div>'
         : '<div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0))) +
     '</div>' +
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
     (rows ? '<div class="list">' + rows + '</div>'
       : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
-    (otherRows ? '<div class="section-label"><span>予算のないカテゴリ</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
+    (otherRows ? '<div class="section-label"><span>予算のないカテゴリ(使用金額)</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
 
   document.getElementById('monthSelect').addEventListener('change', function() {
     SELECTED_MONTH = this.value;
@@ -1480,8 +1482,8 @@ function openInput(editId) {
         '<select id="f_payer" hidden>' + payerOptions + '</select><select id="f_method" hidden>' + methodOptions + '</select>' +
       '</div>' +
       '<div class="memo-box">' + icon('pen', 15) + '<input type="text" id="f_memo" placeholder="メモ" value="' + escapeHtml(defaultMemo) + '" aria-label="メモ"></div>' +
-      '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新する' : '記録する') + '</button>' +
-      (editingEntry ? '<button type="button" class="btn danger" id="deleteBtn">この記録を削除</button>' : '') +
+      '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新' : '記録する') + '</button>' +
+      (editingEntry ? '<button type="button" class="btn danger" id="deleteBtn">削除</button>' : '') +
       '<div class="msg" id="msg"></div>' +
     '</form>');
   bindSheetCommon();
@@ -1856,10 +1858,8 @@ function dashCycleRow(a, c, month, opts) {
       used += Math.abs(t.amount) - (Number(t.riceAmount) || 0);
     });
   });
-  var range = from.slice(0, 4) === to.slice(0, 4)
-    ? (+from.slice(5, 7)) + '〜' + (+to.slice(5, 7)) + '月'
-    : from.slice(0, 4) + '/' + (+from.slice(5, 7)) + '〜' + to.slice(0, 4) + '/' + (+to.slice(5, 7)) + '月';
-  var label = c.name + '(' + c.cycleMonths + 'か月ごと・' + range + 'の合計)';
+  // 表示は短く: 12か月周期は「年1回」、それ以外は対象の月(例: 11〜12月)
+  var label = c.name + '(' + (c.cycleMonths === 12 ? '年1回' : (+from.slice(5, 7)) + '〜' + (+to.slice(5, 7)) + '月') + ')';
   return dashBudgetRow(label, used, c.cycleBudget || 0, opts);
 }
 
@@ -1948,7 +1948,7 @@ function dashRiceRowHtml(a, leaf, month) {
   var rp = dashRicePool(a, leaf, month);
   if (!rp) return '';
   return '<div class="dash-row child" style="cursor:default;"><div class="top"><span class="name">└ お米枠</span>' +
-    '<span class="amt">残額 <span style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
+    '<span class="amt">残り <span style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
     '<div class="sub">繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月 ' + fmtYen(leaf.riceBudget) + ' − 使用 ' + fmtYen(rp.spentMonth) + '</div></div>';
 }
 
@@ -1983,7 +1983,7 @@ function dashBudgetRow(label, used, budget, opts) {
   var barClass = !hasBudget ? 'none' : (used > budget ? 'bad' : '');
   var rem = budget - used;
   var sub = hasBudget
-    ? '残額 <span style="font-weight:700; color:' + (rem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rem) + '</span>'
+    ? '残り <span style="font-weight:700; color:' + (rem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rem) + '</span>'
     : (used > 0 ? '予算未設定' : '');
   return '<div class="dash-row' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
     '<div class="top"><span class="name">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</span>' +
@@ -2210,11 +2210,15 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-11-30-3';
+var APP_VERSION = '2026-11-30-4';
 var CHANGELOG = [
+  { version: '2026-11-30-4', title: '数字の意味を分かりやすくしました', items: [
+    'ホームのカテゴリの数字に「残り」と付けました。予算と使用金額は、行を押すと出ます',
+    '上の大きな数字の下に「使用」「予算」と付けました'
+  ] },
   { version: '2026-11-30-3', title: '画面のデザインを新しくしました', items: [
-    '開くと、今月の「残額」が大きく出ます。その下に、カテゴリごとの残額が並びます(アイコンのまわりの輪が、予算を使った割合です)',
-    '入力は、下のまん中の「+」から。カテゴリを選ぶと、そのカテゴリの残額と、記録したあとの残額が出ます',
+    '開くと、今月の「残り」が大きく出ます。その下に、カテゴリごとの残りが並びます(アイコンのまわりの輪が、予算を使った割合です)',
+    '入力は、下のまん中の「+」から。カテゴリを選ぶと、そのカテゴリの残りと、記録したあとの残りが出ます',
     '入力一覧は「履歴」に移りました。記録を押すと、直したり消したりできます',
     '下のタブは左から、ホーム・履歴・入力・資産・設定です',
     '設定で、画面の色(自動・明るい色・濃い色)を選べます。共通/個人の切り替えも設定にあります',
