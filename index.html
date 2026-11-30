@@ -585,6 +585,8 @@ function updateEntry(id, entry) {
   var rec = buildRecord(entry, id, amount);
   rec.createdAt = current.createdAt;
   rec.updatedAt = new Date().toISOString();
+  // カテゴリと金額が変わっていなければ、振替済みの印を引き継ぐ
+  if (current.fundMovedAt && current.category === rec.category && Number(current.amount) === amount) rec.fundMovedAt = current.fundMovedAt;
   if (rice) rec.riceAmount = rice;
   if (entry.budgetWeek) rec.budgetWeek = entry.budgetWeek;
   queueOp('update', id, rec);
@@ -895,6 +897,54 @@ function ricePool(c, log, month) {
   return { remaining: months * c.riceBudget - spentTotal, spentMonth: spentMonth };
 }
 
+/* ---------- 積立から払うカテゴリの「振替のお知らせ」 ----------
+   config.funds = { カテゴリ名: 積立の名前 }。このカテゴリの支払いは、あとで積立(目的別口座)から
+   代表口座へ同じ額を振り替える必要がある。振り替えたら記録に fundMovedAt を付けて、お知らせから消す。
+   config.fundNoticeStart より前の日付の記録は、お知らせの対象にしない */
+function fundOf(category) {
+  var f = STATE.config && STATE.config.funds;
+  return (f && f[category]) || '';
+}
+function pendingFundEntries() {
+  var start = (STATE.config && STATE.config.fundNoticeStart) || '2026-11-01';
+  return STATE.log.filter(function(e) { return fundOf(e.category) && !e.fundMovedAt && e.date >= start; });
+}
+function pendingByFund() {
+  var byFund = {};
+  pendingFundEntries().forEach(function(e) {
+    var f = fundOf(e.category);
+    (byFund[f] = byFund[f] || []).push(e);
+  });
+  return byFund;
+}
+function markFundMoved(fund) {
+  var now = new Date().toISOString();
+  (pendingByFund()[fund] || []).forEach(function(e) {
+    queueOp('update', e.id, Object.assign({}, e, { fundMovedAt: now, updatedAt: now }));
+  });
+}
+function fundNoticeHtml() {
+  var byFund = pendingByFund();
+  var funds = Object.keys(byFund);
+  if (!funds.length) return '';
+  return '<div class="card" style="border:2px solid var(--warn); background:var(--warn-soft);">' +
+    '<h2>振替のお知らせ</h2>' +
+    '<div style="font-size:13px;">積立から払う支払いがあります。銀行のアプリで、積立から代表口座へ振り替えてください。</div>' +
+    funds.map(function(fund) {
+      var list = byFund[fund].slice().sort(function(a, b) { return a.date < b.date ? -1 : 1; });
+      var total = list.reduce(function(s, e) { return s + Number(e.amount); }, 0);
+      return '<div style="background:var(--white); border-radius:8px; padding:10px; margin-top:10px;">' +
+        '<div style="display:flex; justify-content:space-between; gap:8px; font-weight:700; color:var(--navy);"><span>' + escapeHtml(fund) + ' → 代表口座</span><span>' + fmtYen(total) + '</span></div>' +
+        list.map(function(e) {
+          return '<div style="display:flex; justify-content:space-between; gap:8px; font-size:12px; color:var(--muted); margin-top:4px;"><span>' +
+            escapeHtml(mdw(parseYmd(e.date)) + ' ' + e.category + (e.memo ? '(' + e.memo + ')' : '')) + '</span><span>' + fmtYen(e.amount) + '</span></div>';
+        }).join('') +
+        '<button type="button" class="btn" data-fund-moved="' + escapeHtml(fund) + '" data-fund-total="' + total + '" style="margin-top:10px;">振り替えた</button>' +
+      '</div>';
+    }).join('') +
+  '</div>';
+}
+
 function optionHtml(value, selected, label) {
   return '<option value="' + escapeHtml(value) + '"' + (selected ? ' selected' : '') + '>' + escapeHtml(label == null ? value : label) + '</option>';
 }
@@ -954,7 +1004,10 @@ function render() {
     byParent[c.parent].push(c);
   });
   var categoryOptions = Object.keys(byParent).map(function(parent) {
-    var opts = byParent[parent].map(function(c) { return optionHtml(c.name, c.name === defaultCategory); }).join('');
+    var opts = byParent[parent].map(function(c) {
+      var fund = fundOf(c.name);
+      return optionHtml(c.name, c.name === defaultCategory, fund ? c.name + '(' + fund + 'から)' : null);
+    }).join('');
     return '<optgroup label="' + escapeHtml(parent) + '">' + opts + '</optgroup>';
   }).join('');
   // 編集対象のカテゴリが現在の選択肢に無い場合(config側で後から絞り込まれた等)、
@@ -1040,6 +1093,7 @@ function render() {
     });
   var recent = monthEntries.map(function(e) {
     return '<tr class="recent-row"><td style="white-space:nowrap;">' + escapeHtml(mdw(parseYmd(e.date))) + '</td><td>' + escapeHtml(e.payer) + '</td><td class="wrap">' + escapeHtml(e.category) + (e.riceAmount ? '<br><span style="font-size:11px; color:var(--muted);">うちお米代 ' + fmtYen(e.riceAmount) + '</span>' : '') +
+      (fundOf(e.category) ? '<br><span style="font-size:11px; color:var(--muted);">' + escapeHtml(fundOf(e.category)) + 'から' + (e.fundMovedAt ? '・振替済み' : '') + '</span>' : '') +
       (weeklyCategoryNames[e.category] ? '<br><span style="font-size:11px; color:var(--blue);">' + escapeHtml(weekRangeShort(budgetWeekMonday(e))) + '分</span>' : '') + '</td><td>' + fmtYen(e.amount) + '</td><td>' + escapeHtml(e.paymentMethod) + '</td><td class="wrap">' + escapeHtml(e.memo || '') + '</td>' +
       '<td class="op-cell"><button type="button" class="icon-btn edit" data-edit="' + escapeHtml(e.id) + '">✎</button><button type="button" class="icon-btn danger" data-del="' + escapeHtml(e.id) + '">✕</button></td></tr>';
   }).join('');
@@ -1051,6 +1105,7 @@ function render() {
   var monthOptions = Object.keys(monthsSet).sort().reverse().map(function(m) { return optionHtml(m, m === SELECTED_MONTH); }).join('');
 
   document.getElementById('app').innerHTML =
+    fundNoticeHtml() +
     '<div class="card">' +
       '<div class="card-head"><h2>予算状況</h2>' +
         '<div style="display:flex; gap:6px; align-items:center;">' +
@@ -1162,6 +1217,19 @@ function render() {
   document.querySelectorAll('[data-edit]').forEach(function(btn) {
     btn.addEventListener('click', function() { startEdit(btn.dataset.edit); });
   });
+  document.querySelectorAll('[data-fund-moved]').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var fund = btn.dataset.fundMoved;
+      if (!confirm(fund + ' から代表口座へ ' + fmtYen(Number(btn.dataset.fundTotal)) + ' を振り替えましたか?')) return;
+      try {
+        markFundMoved(fund);
+        render();
+        flushPending({ allowLogin: true });
+      } catch (err) {
+        alert(err.message || String(err));
+      }
+    });
+  });
   document.querySelectorAll('[data-del]').forEach(function(btn) {
     btn.addEventListener('click', function() { onDelete(btn.dataset.del); });
   });
@@ -1251,7 +1319,12 @@ async function onSubmit(ev) {
     EDITING_ID = null;
     render();
     var m = document.getElementById('msg');
-    if (m) { m.className = 'msg ok'; m.textContent = wasEditing ? '更新しました' : '記録しました'; }
+    var fund = fundOf(entry.category);
+    if (m) {
+      m.className = 'msg ok';
+      m.textContent = (wasEditing ? '更新しました' : '記録しました') +
+        (fund ? '。' + fund + ' から代表口座へ ' + fmtYen(Number(entry.amount)) + ' を振り替えてください(画面のいちばん上の「振替のお知らせ」に残ります)' : '');
+    }
     flushPending({ allowLogin: true });
   } catch (err) {
     msg.className = 'msg err';
@@ -1751,8 +1824,13 @@ document.querySelectorAll('#tabs button').forEach(function(b) {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-11-03-3';
+var APP_VERSION = '2026-11-30-1';
 var CHANGELOG = [
+  { version: '2026-11-30-1', title: '積立から払う支払いの「振替のお知らせ」を追加しました', items: [
+    '旅行・お祝い・車検・コンタクトなど、積立から払うカテゴリは、選ぶときに「(医療費積立から)」のように表示します',
+    '記録すると、画面のいちばん上に「振替のお知らせ」が出ます。銀行のアプリで積立から代表口座へ振り替えたら「振り替えた」を押してください',
+    'カテゴリに「洗車」「自動車税」「医療(定期)」が増えました。洗車は「洗車」、コンタクトと歯のメンテナンスは「医療(定期)」を選びます'
+  ] },
   { version: '2026-11-03-3', title: '個人用を追加しました', items: [
     '画面右上の「共通/個人」で切り替えます。今までの家計は「共通」で、使い方は変わりません',
     '「個人」のデータは自分のGoogleドライブに保存され、もう1人からは見えません',
