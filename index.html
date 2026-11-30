@@ -1129,7 +1129,8 @@ function render() {
           '<div class="field"><label>日付 <span id="f_date_wd" style="color:var(--blue);"></span></label><input type="date" id="f_date" value="' + escapeHtml(defaultDate) + '"></div>' +
           '<div class="field"' + (config.payers.length === 1 ? ' style="display:none;"' : '') + '><label>支払者</label><select id="f_payer">' + payerOptions + '</select></div>' +
         '</div>' +
-        '<div class="field"><label>カテゴリ</label><select id="f_category">' + categoryOptions + '</select></div>' +
+        '<div class="field"><label>カテゴリ</label><select id="f_category">' + categoryOptions + '</select>' +
+          '<div id="catHint" style="display:none; font-size:12px; color:var(--muted); margin-top:4px;"></div></div>' +
         // 週予算のあるカテゴリ(スーパー)のときだけ出す。どの週の予算に入れるか
         '<div class="field" id="weekBox" style="display:none;"><label>週予算に入れる週(月〜日)</label>' +
           '<div class="week-toggle" style="display:flex; gap:6px;">' +
@@ -1181,6 +1182,17 @@ function render() {
   catSel.addEventListener('change', syncRiceBox);
   hasRiceCb.addEventListener('change', syncRiceBox);
   syncRiceBox();
+  // カテゴリの説明(config.hints)と、積立から払うカテゴリであることを、選択欄の下に出す
+  function syncCatHint() {
+    var fund = fundOf(catSel.value);
+    var hint = (config.hints && config.hints[catSel.value]) || '';
+    var text = (fund ? fund + 'から払います。' : '') + hint;
+    var el = document.getElementById('catHint');
+    el.textContent = text;
+    el.style.display = text ? '' : 'none';
+  }
+  catSel.addEventListener('change', syncCatHint);
+  syncCatHint();
 
   // 今週分/来週分: 日付が変わるたびに週の日付を表示し直す。手で選ぶまでは日付から自動で決める
   var dateInput = document.getElementById('f_date');
@@ -1824,8 +1836,12 @@ document.querySelectorAll('#tabs button').forEach(function(b) {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-11-30-1';
+var APP_VERSION = '2026-11-30-2';
 var CHANGELOG = [
+  { version: '2026-11-30-2', title: 'カテゴリの説明を表示するようにしました', items: [
+    'カテゴリを選ぶと、その下に「コンタクトと歯のメンテナンス」のような説明が出ます。どの支払いを積立から払うのかが分かります',
+    'スマホから入力しない「自動車ローン」を選択肢から外しました'
+  ] },
   { version: '2026-11-30-1', title: '積立から払う支払いの「振替のお知らせ」を追加しました', items: [
     '旅行・お祝い・車検・コンタクトなど、積立から払うカテゴリは、選ぶときに「(医療費積立から)」のように表示します',
     '記録すると、画面のいちばん上に「振替のお知らせ」が出ます。銀行のアプリで積立から代表口座へ振り替えたら「振り替えた」を押してください',
