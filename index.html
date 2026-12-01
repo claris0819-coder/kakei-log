@@ -1926,7 +1926,7 @@ function dashTotals(a, month) {
   var budgetSpend = Object.keys(catTotals).reduce(function(s, k) { return s + catTotals[k]; }, 0);
   return { catTotals: catTotals, leafTotals: leafTotals, incomeTotals: incomeTotals, totalIncome: totalIncome,
     budgetSpend: budgetSpend, totalSpend: budgetSpend + riceMonth + cycleMonth + fundTotal,
-    fundTotal: fundTotal, fundByPa: fundByPa, fundByLeaf: fundByLeaf };
+    fundTotal: fundTotal, fundByPa: fundByPa, fundByLeaf: fundByLeaf, otherSpend: riceMonth + cycleMonth };
 }
 
 // お米枠(PC版と同じ): 開始月から毎月 riceBudget ずつたまり、お米代の分だけ減る
@@ -2057,12 +2057,17 @@ function renderDashboard() {
       return '<div class="dash-row child" style="cursor:default; border-bottom:0; padding-top:0;"><div class="top"><span class="name" style="color:var(--muted);">└ ' + escapeHtml(fundPaName(a, id)) + 'から払う分</span><span class="amt">' + fmtYen(byPa[id]) + '</span></div></div>';
     }).join('');
   }
-  var budgetHtml = dashBudgetRow('支出全体', t.budgetSpend + t.fundTotal, totalBudget, { attrs: ' style="cursor:default;"' });
-  if (t.fundTotal > 0) {
-    budgetHtml += dashBudgetRow('生活費', t.budgetSpend, totalBudget, { attrs: ' style="cursor:default;"' }) +
-      '<div class="dash-row" style="cursor:default;"><div class="top"><span class="name" style="font-weight:400; color:var(--muted);">積立から払った分(' +
-      escapeHtml(Object.keys(t.fundByPa).map(function(id) { return fundPaName(a, id); }).join('、')) + ')</span><span class="amt">' + fmtYen(t.fundTotal) + '</span></div></div>';
+  // 「支出全体」は、その月に実際に払った額(積立から払った分、お米・まとめ払いも含む)。上の「支出」と同じ数字。
+  // 予算と比べるのは「生活費」の行(PC版と同じ)
+  function plainRow(label, amount, bold) {
+    return '<div class="dash-row" style="cursor:default;"><div class="top"><span class="name"' + (bold ? '' : ' style="font-weight:400; color:var(--muted);"') + '>' + label + '</span><span class="amt">' + fmtYen(amount) + '</span></div></div>';
   }
+  var budgetHtml = plainRow('支出全体', t.totalSpend, true) +
+    dashBudgetRow('生活費', t.budgetSpend, totalBudget, { attrs: ' style="cursor:default;"' });
+  if (t.fundTotal > 0) {
+    budgetHtml += plainRow('積立から払った分(' + escapeHtml(Object.keys(t.fundByPa).map(function(id) { return fundPaName(a, id); }).join('、')) + ')', t.fundTotal);
+  }
+  if (t.otherSpend > 0) budgetHtml += plainRow('お米・まとめ払い', t.otherSpend);
   a.categories.forEach(function(cat) {
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
@@ -2161,7 +2166,7 @@ function renderDashboard() {
       (delta === null ? '' : '<div class="chg"><span class="num"><span style="display:inline-flex; transform:rotate(' + (delta >= 0 ? '-45' : '45') + 'deg);">' + icon('arrow', 13, 2.4) + '</span>' + signedYen(delta) + '</span></div>') +
       spark +
     '</div>' +
-    '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出', fmtYen(t.totalSpend)) + '</div>' +
+    '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体', fmtYen(t.totalSpend)) + '</div>' +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
     '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
@@ -2210,8 +2215,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-11-30-4';
+var APP_VERSION = '2026-12-01-1';
 var CHANGELOG = [
+  { version: '2026-12-01-1', title: '「支出全体」を、実際に払った額にそろえました', items: [
+    '資産の画面の「支出全体」に、お米代と、水道のようなまとめ払いも含めました。上の数字と同じになります',
+    '予算と比べる行は「生活費」です。その下に、積立から払った分と、お米・まとめ払いの額が出ます'
+  ] },
   { version: '2026-11-30-4', title: '数字の意味を分かりやすくしました', items: [
     'ホームのカテゴリの数字に「残り」と付けました。予算と使用金額は、行を押すと出ます',
     '上の大きな数字の下に「使用」「予算」と付けました'
