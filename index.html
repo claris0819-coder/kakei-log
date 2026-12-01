@@ -407,6 +407,55 @@
     #app.enter > *, #app.enter .bcard, #app.enter .blist .bgroup, #app.enter .ring .arc, #app.enter .hbar i, #app.enter .bar-inner, #app.enter .goal-bar i, #app.enter .dash-life .hb i, #app.enter .hchart .ln, .bdetail.pop { animation: none; }
     .bcard, .tabbar button.add, .lrow.tap, .fchip, .chip, button.btn, .round-btn, button.srow, .seg button { transition: none; }
   }
+  /* ===== 磨き込み(2026-12-01-20) ===== */
+  /* 状況で後ろの光の色が変わる(body の data-mood: ok / warn / over)。色がゆっくり移るよう、色として登録する */
+  @property --g1 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  @property --g2 { syntax: '<color>'; inherits: true; initial-value: transparent; }
+  body { transition: --g1 .9s ease, --g2 .9s ease; }
+  body[data-mood="warn"] { --g1: rgba(251,191,36,.42); --g2: rgba(251,146,60,.34); }
+  body[data-mood="over"] { --g1: rgba(248,113,113,.5); --g2: rgba(236,72,153,.3); }
+  html[data-theme="light"] body[data-mood="warn"] { --g1: rgba(245,158,11,.5); --g2: rgba(251,146,60,.45); }
+  html[data-theme="light"] body[data-mood="over"] { --g1: rgba(239,68,68,.45); --g2: rgba(236,72,153,.42); }
+  .hero .pace.warn { color: var(--warn); background: var(--warn-soft); }
+  /* アイコンは、色の濃いタイルに白い絵(輪の中のアイコンだけは、今までの薄い丸) */
+  .cic, .qi { color: #fff; box-shadow: 0 5px 12px var(--cs, transparent), inset 0 1px 0 rgba(255,255,255,.35); }
+  .cic { border-radius: 32%; }
+  .cic svg, .qi svg { filter: drop-shadow(0 1px 1px rgba(0,0,0,.22)); }
+  .chip .cic, .ctx .who .cic, .tile2 .h .qi { box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .ring .cic { border-radius: 50%; box-shadow: none; }
+  .ring .cic svg { filter: none; }
+  /* ホームの予算の札: 使った割合だけ、札の中を色が左から満ちる(.fill)。内訳を開いても、満ちるのは上の行だけ */
+  .bcard { overflow: hidden; }
+  .bhead { position: relative; z-index: 0; margin: -2px -14px; padding: 2px 14px; }
+  .bhead .fill { position: absolute; inset: 0 auto 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(90deg, var(--f1), var(--f2) calc(100% - 26px), transparent); }
+  .bhead .fill.full { background: linear-gradient(90deg, rgba(248,113,113,.36), rgba(248,113,113,.16)); }
+  .bcard .brow { grid-template-columns: 40px 1fr auto; }
+  .bcard .brow .cic { width: 40px; height: 40px; }
+  .bcard .bsub { padding-left: 52px; }
+  .brow .pc { font-size: 11px; color: var(--muted); margin-top: 1px; }
+  /* 見出しの下の、ひとことの札(今日・今週・先月との差)。入りきらないときは横に流す */
+  .ins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding: 2px 16px 4px; }
+  .ins::-webkit-scrollbar { display: none; }
+  .ins > div { border-radius: 16px; padding: 10px 13px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow);
+    -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
+  .ins .t { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
+  .ins .v { font-size: 16px; font-weight: 500; letter-spacing: -.02em; margin-top: 3px; white-space: nowrap; }
+  /* 下のメニュー: 選んでいる場所に光るカプセル(.tcap)。押すと、ばねの動きで滑って移る。選んだものだけ名前を出す */
+  .tabbar .tcap { position: absolute; top: 7px; bottom: 7px; left: 0; width: 20%; padding: 0 6px; pointer-events: none;
+    transform: translateX(calc(var(--ti, 0) * 100%)); transition: transform .45s var(--spring); }
+  .tabbar .tcap i { display: block; height: 100%; border-radius: 19px; border: 1px solid var(--edge);
+    background: linear-gradient(140deg, rgba(130,150,255,.34), rgba(74,222,176,.2)); box-shadow: 0 0 18px rgba(130,150,255,.38), inset 0 1px 0 rgba(255,255,255,.22); }
+  html[data-theme="light"] .tabbar .tcap i { background: linear-gradient(140deg, rgba(61,90,254,.2), rgba(25,184,140,.16)); box-shadow: 0 0 16px rgba(61,90,254,.26), inset 0 1px 0 #fff; }
+  .tabbar button { align-content: center; gap: 1px; }
+  .tabbar button.active::after { display: none; }
+  .tabbar button span { font-size: 9.5px; font-weight: 600; line-height: 13px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height .3s, opacity .3s; }
+  .tabbar button.active span { max-height: 13px; opacity: 1; }
+  #app.enter .bhead .fill { animation: grow 1s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(.2s + var(--i, 0) * .05s); }
+  @media (prefers-reduced-motion: reduce) {
+    #app.enter .bhead .fill { animation: none; }
+    body, .tabbar .tcap, .tabbar button span { transition: none; }
+  }
 </style>
 </head>
 <body>
@@ -1252,19 +1301,38 @@ function catStyle(name) {
   String(name).split('').forEach(function(ch) { h = (h * 31 + ch.charCodeAt(0)) % 9973; });
   return ['dot', CAT_PALETTE[h % CAT_PALETTE.length]];
 }
+// 色つきのタイルの地。もとの色から、少し濃い色へ斜めに変わる。影(--cs)も同じ濃い色
+var TILE_DEEP = {};
+function tileStyle(hex) {
+  if (!/^#[0-9a-f]{6}$/i.test(hex)) return 'background:' + hex + ';';
+  if (!TILE_DEEP[hex]) {
+    var r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+    var mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn, h = 0, sat = 0;
+    if (d) {
+      sat = d / (1 - Math.abs(2 * l - 1));
+      h = mx === r ? ((g - b) / d + 6) % 6 : (mx === g ? (b - r) / d + 2 : (r - g) / d + 4);
+    }
+    // 明るさを下げ、鮮やかさを少し上げる
+    l = Math.max(.3, l - .17); sat = Math.min(1, sat + .08);
+    var c = (1 - Math.abs(2 * l - 1)) * sat, x = c * (1 - Math.abs(h % 2 - 1)), m = l - c / 2;
+    var rgb = h < 1 ? [c, x, 0] : h < 2 ? [x, c, 0] : h < 3 ? [0, c, x] : h < 4 ? [0, x, c] : h < 5 ? [x, 0, c] : [c, 0, x];
+    TILE_DEEP[hex] = '#' + rgb.map(function(v) { return ('0' + Math.round((v + m) * 255).toString(16)).slice(-2); }).join('');
+  }
+  return 'background:linear-gradient(140deg,' + hex + ',' + TILE_DEEP[hex] + ');--cs:' + TILE_DEEP[hex] + '70;';
+}
 function catIcon(name, iconSize, extraClass) {
   var st = catStyle(name);
-  return '<span class="cic' + (extraClass ? ' ' + extraClass : '') + '" style="background:' + st[1] + '2e; color:' + st[1] + ';">' + icon(st[0], iconSize) + '</span>';
+  return '<span class="cic' + (extraClass ? ' ' + extraClass : '') + '" style="' + tileStyle(st[1]) + '">' + icon(st[0], iconSize, 2) + '</span>';
 }
 function tintIcon(name, color, iconSize, cls) {
-  return '<span class="' + cls + '" style="background:' + color + '2e; color:' + color + ';">' + icon(name, iconSize) + '</span>';
+  return '<span class="' + cls + '" style="' + tileStyle(color) + '">' + icon(name, iconSize, 2) + '</span>';
 }
 function pctColor(p) { return p >= 100 ? 'var(--bad)' : (p >= 80 ? 'var(--warn)' : 'var(--good)'); }
 function ringHtml(name, used, budget) {
   var p = budget > 0 ? Math.min(100, used / budget * 100) : 0, C = 2 * Math.PI * 21.5;
   return '<span class="ring"><svg class="r" viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21.5" fill="none" stroke="var(--track)" stroke-width="3"/>' +
     (p > 0 ? '<circle class="arc" cx="24" cy="24" r="21.5" fill="none" stroke="' + pctColor(budget > 0 ? used / budget * 100 : 0) + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + (C * p / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/>' : '') +
-    '</svg>' + catIcon(name, 19) + '</span>';
+    '</svg><span class="cic" style="background:' + catStyle(name)[1] + '2e; color:' + catStyle(name)[1] + ';">' + icon(catStyle(name)[0], 19) + '</span></span>';
 }
 function numFmt(n) { return Math.abs(Math.round(n)).toLocaleString('ja-JP'); }
 function monthOptionsHtml(months, selected) {
@@ -1328,11 +1396,12 @@ document.getElementById('sheetDim').addEventListener('click', closeSheet);
 
 // 下のタブ(ホーム・履歴・入力・資産・設定)
 document.getElementById('tabs').innerHTML =
-  '<button type="button" data-view="input" class="active" aria-label="ホーム">' + icon('home', 24) + '</button>' +
-  '<button type="button" data-view="history" aria-label="履歴">' + icon('list', 24) + '</button>' +
+  '<span class="tcap" aria-hidden="true"><i></i></span>' +
+  '<button type="button" data-view="input" class="active" aria-label="ホーム">' + icon('home', 24) + '<span aria-hidden="true">ホーム</span></button>' +
+  '<button type="button" data-view="history" aria-label="履歴">' + icon('list', 24) + '<span aria-hidden="true">履歴</span></button>' +
   '<button type="button" class="add" id="tabAdd" aria-label="支払いを記録">' + icon('plus', 28, 2.3) + '</button>' +
-  '<button type="button" data-view="dash" aria-label="資産">' + icon('chart', 24) + '</button>' +
-  '<button type="button" data-view="settings" aria-label="設定">' + icon('user', 24) + '</button>';
+  '<button type="button" data-view="dash" aria-label="資産">' + icon('chart', 24) + '<span aria-hidden="true">資産</span></button>' +
+  '<button type="button" data-view="settings" aria-label="設定">' + icon('user', 24) + '<span aria-hidden="true">設定</span></button>';
 
 /* ---------- 振替のお知らせ(下から出る画面) ---------- */
 function fundNoticeHtml() {
@@ -1478,8 +1547,12 @@ function renderHome() {
         (gm.length >= 2 ? '<span class="num"' + (hb - hu < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(hb - hu) + ' ' + remAmt(hb - hu) + '</span>' : '') + '</div>';
     }
     lastParent = pName;
-    var html = '<div class="brow child" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
-      '<div class="nm">' + escapeHtml(c.name) + '</div>' +
+    var pct = used / c.budget * 100, col = catStyle(c.name)[1];
+    // 使った割合だけ、札の中を左から色で満たす(超えたら、札の全体を赤くする)
+    var fill = pct <= 0 ? '' : (rem < 0 ? '<i class="fill full" style="width:100%"></i>'
+      : '<i class="fill" style="width:max(40px,' + pct.toFixed(1) + '%); --f1:' + col + '5c; --f2:' + col + '2e;"></i>');
+    var html = '<div class="brow child" data-cat="' + escapeHtml(c.name) + '">' + catIcon(c.name, 20) +
+      '<div><div class="nm">' + escapeHtml(c.name) + '</div><div class="pc num">' + Math.round(pct) + '% 使用</div></div>' +
       '<div class="rm num">' + rmCellHtml(rem) + '</div></div>';
     // 週の予算・お米枠のあるカテゴリ(スーパー)は、行のすぐ下に、今週の残りとお米の残りを出す
     var subs = [];
@@ -1490,6 +1563,7 @@ function renderHome() {
     var subRice = ricePool(c, log, SELECTED_MONTH);
     if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(subRice.remaining, 'お米の') + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
     if (subs.length) html = html.replace('class="brow child"', 'class="brow child has-sub"') + '<div class="bsub" data-cat="' + escapeHtml(c.name) + '">' + subs.join('') + '</div>';
+    html = '<div class="bhead">' + fill + html + '</div>';
     function bcard(inner) { return head + '<div class="bcard" style="--i:' + ci + '">' + inner + '</div>'; }
     if (!HOME_OPEN[c.name]) return bcard(html);
     var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
@@ -1521,11 +1595,36 @@ function renderHome() {
     }).join('');
 
   // 見出しのグラフ: この月の使用額の積み上がり(予算のあるカテゴリの合計)。点線は予算どおりのペース
-  var hc = budgetCats.length ? homeChart(byDay, SELECTED_MONTH, totalBudget, isCurrentMonth) : null;
+  // 前の月の線をうっすら重ねる(月の初めでもグラフが空にならない)
+  var prevByDay = {}, prevMonth = localMonthKey(new Date(+SELECTED_MONTH.slice(0, 4), +SELECTED_MONTH.slice(5, 7) - 2, 1));
+  budgetCats.forEach(function(c) { budgetUsage(c.name, prevMonth, undefined, prevByDay); });
+  var hc = budgetCats.length ? homeChart(byDay, SELECTED_MONTH, totalBudget, isCurrentMonth, prevByDay) : null;
+  var dayNow = new Date().getDate();
+  // 後ろの光の色: 超過は赤、予算どおりのペースより15ポイント以上速いと琥珀、ほかは今までの青とミント
+  var mood = 'ok';
+  if (hc && remaining < 0) mood = 'over';
+  else if (hc && isCurrentMonth && totalBudget > 0 && totalUsed / totalBudget > dayNow / hc.days + .15) mood = 'warn';
+  document.body.dataset.mood = mood;
   var paceHtml = '';
   if (hc && isCurrentMonth && remaining > 0) {
-    var daysLeft = hc.days - new Date().getDate() + 1;
-    paceHtml = '<div class="pace">あと' + daysLeft + '日・1日あたり <b class="num">' + fmtYen(Math.floor(remaining / daysLeft)) + '</b></div>';
+    var daysLeft = hc.days - dayNow + 1;
+    paceHtml = '<div class="pace' + (mood === 'warn' ? ' warn' : '') + '">あと' + daysLeft + '日・1日あたり <b class="num">' + fmtYen(Math.floor(remaining / daysLeft)) + '</b></div>';
+  }
+  // ひとことの札
+  var ins = [];
+  function insChip(t, v, color) { ins.push('<div><div class="t">' + t + '</div><div class="v num"' + (color ? ' style="color:var(--' + color + ')"' : '') + '>' + v + '</div></div>'); }
+  function diffChip(t, diff) { insChip(t, (diff > 0 ? '+' : (diff < 0 ? '−' : '±')) + fmtYen(Math.abs(diff)), diff > 0 ? 'warn' : (diff < 0 ? 'good' : '')); }
+  if (hc && isCurrentMonth) {
+    insChip('今日', fmtYen(byDay[nowDay] || 0));
+    budgetCats.forEach(function(c) {
+      if (!(c.weeklyBudget > 0)) return;
+      var w = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
+      insChip(escapeHtml(c.name) + ' ' + remLabel(w, '今週の'), remAmt(w), w < 0 ? 'bad' : '');
+    });
+    if (hc.pcum) diffChip('先月の同じ日より', hc.total - hc.pcum[Math.min(dayNow, hc.days)]);
+  } else if (hc) {
+    if (hc.pcum) diffChip('前の月より', hc.total - hc.pcum[hc.days]);
+    insChip('1日の平均', fmtYen(Math.round(totalUsed / hc.days)));
   }
   document.getElementById('app').innerHTML =
     '<div class="hero">' +
@@ -1534,10 +1633,11 @@ function renderHome() {
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
         ? '<div class="hcard"><div class="cap">' + remLabel(remaining) + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + paceHtml +
-          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div>' +
+          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span><span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div>' +
           (statementUntil ? '<div class="sub num" style="margin-top:4px; opacity:.75;"><span>カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで反映</span></div>' : '') + '</div>'
         : '<div class="hcard"><div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0)) + '</div>') +
     '</div>' +
+    (ins.length ? '<div class="ins">' + ins.join('') + '</div>' : '') +
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
     (rows ? '<div class="list blist' + (quick.length ? '' : ' lift') + '">' + rows + '</div>'
       : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
@@ -1562,17 +1662,18 @@ function renderHome() {
       window.scrollTo(0, y);
       // いま開いた内訳だけ、ふわっと出す
       if (HOME_OPEN[n]) document.querySelectorAll('#app .brow[data-cat]').forEach(function(r) {
-        var d = r.dataset.cat === n ? r.parentNode.querySelector('.bdetail') : null;
+        var d = r.dataset.cat === n ? r.closest('.bcard').querySelector('.bdetail') : null;
         if (d) d.classList.add('pop');
       });
     });
   });
-  if (hc) hc.bind('使用 ' + fmtYen(totalUsed));
+  if (hc) hc.bind('使用 ' + fmtYen(totalUsed), '予算 ' + fmtYen(totalBudget));
   enterFx();
 }
 
 // ホームの見出しのグラフ。byDay は 日付 → その日の使用額(budgetUsage が集めたもの)
-function homeChart(byDay, month, totalBudget, isCurrentMonth) {
+// prevByDay は前の月の分(あれば、うすい線で重ねる)
+function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
   var mNum = +month.slice(5, 7), days = new Date(+month.slice(0, 4), mNum, 0).getDate();
   var per = [], i, maxDay = 1;
   for (i = 0; i <= days; i++) per.push(0);
@@ -1585,20 +1686,38 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth) {
   var last = isCurrentMonth ? Math.max(new Date().getDate(), maxDay) : days;
   var cum = [0];
   for (i = 1; i <= last; i++) cum.push(cum[i - 1] + per[i]);
-  var W = 346, H = 104, PX = 22, TOP = 10, BASE = 96, top = Math.max(totalBudget, cum[last], 1);
+  // 前の月の積み上がり。日数が違う月は、月の終わりに寄せる
+  var pcum = null;
+  if (prevByDay) {
+    var pm = localMonthKey(new Date(+month.slice(0, 4), mNum - 2, 1)), pper = per.map(function() { return 0; });
+    Object.keys(prevByDay).forEach(function(d) {
+      pper[d.slice(0, 7) < pm ? 1 : (d.slice(0, 7) > pm ? days : Math.min(days, +d.slice(8, 10)))] += prevByDay[d];
+    });
+    pcum = [0];
+    for (i = 1; i <= days; i++) pcum.push(pcum[i - 1] + pper[i]);
+    if (!pcum[days]) pcum = null;
+  }
+  var W = 346, H = 104, PX = 22, TOP = 10, BASE = 96, top = Math.max(totalBudget, cum[last], pcum ? pcum[days] : 0, 1);
   function px(d) { return PX + d / days * (W - PX * 2); }
   function py(v) { return BASE - v / top * (BASE - TOP); }
   var line = cum.map(function(v, d) { return (d ? 'L' : 'M') + px(d).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ');
-  var svg = '<div class="hchart" id="hChart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="この月の使用額の積み上がり">' +
+  var ghost = '';
+  if (pcum) {
+    var gy = py(pcum[days]);
+    ghost = '<path d="' + pcum.map(function(v, d) { return (d ? 'L' : 'M') + px(d).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ') +
+      '" style="stroke:var(--muted)" stroke-opacity=".45" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
+      '<text x="' + (px(days) - 2) + '" y="' + (gy < 20 ? gy + 13 : gy - 6).toFixed(1) + '" text-anchor="end" font-size="9" style="fill:var(--muted)">' + (isCurrentMonth ? '先月' : '前の月') + '</text>';
+  }
+  var svg = '<div class="hchart" id="hChart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="この月の使用額の積み上がり' + (pcum ? '(うすい線は前の月)' : '') + '">' +
     '<defs><linearGradient id="hcL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--tab-on)"/><stop offset="1" style="stop-color:var(--mint)"/></linearGradient>' +
     '<linearGradient id="hcF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mint); stop-opacity:.26"/><stop offset="1" style="stop-color:var(--mint); stop-opacity:0"/></linearGradient></defs>' +
-    '<path d="M' + px(0) + ' ' + py(0) + ' L' + px(days) + ' ' + py(totalBudget).toFixed(1) + '" style="stroke:var(--muted)" stroke-opacity=".6" stroke-width="1" stroke-dasharray="3 4" fill="none"/>' +
+    '<path d="M' + px(0) + ' ' + py(0) + ' L' + px(days) + ' ' + py(totalBudget).toFixed(1) + '" style="stroke:var(--muted)" stroke-opacity=".6" stroke-width="1" stroke-dasharray="3 4" fill="none"/>' + ghost +
     '<path d="' + line + ' L' + px(last).toFixed(1) + ' ' + BASE + ' L' + px(0) + ' ' + BASE + ' Z" fill="url(#hcF)"/>' +
     '<path class="ln" pathLength="1" d="' + line + '" stroke="url(#hcL)" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
     '<line id="hcVl" y1="' + TOP + '" y2="' + BASE + '" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1"/>' +
     '<circle id="hcDt" r="5" style="fill:var(--mint)" stroke="#fff" stroke-width="2"/></svg></div>';
-  function bind(restLabel) {
-    var box = document.getElementById('hChart'), lbl = document.getElementById('hcLbl');
+  function bind(restLabel, restLabel2) {
+    var box = document.getElementById('hChart'), lbl = document.getElementById('hcLbl'), lbl2 = document.getElementById('hcLbl2');
     var dt = document.getElementById('hcDt'), vl = document.getElementById('hcVl');
     if (!box || !lbl) return;
     function show(d, scrubbing) {
@@ -1608,6 +1727,8 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth) {
       vl.style.visibility = scrubbing ? 'visible' : 'hidden';
       if (scrubbing) lbl.innerHTML = mNum + '/' + d + ' まで <b>' + fmtYen(cum[d]) + '</b>';
       else lbl.textContent = restLabel;
+      // なぞっている間は、右に前の月の同じ日までの額を出す
+      if (lbl2 && pcum) lbl2.textContent = scrubbing ? (isCurrentMonth ? '先月 ' : '前の月 ') + fmtYen(pcum[d]) : restLabel2;
     }
     function move(e) {
       var r = box.getBoundingClientRect();
@@ -1618,7 +1739,7 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth) {
     box.addEventListener('pointermove', move);
     ['pointerup', 'pointerleave', 'pointercancel'].forEach(function(ev) { box.addEventListener(ev, function() { show(last, false); }); });
   }
-  return { svg: svg, bind: bind, days: days, total: cum[last] };
+  return { svg: svg, bind: bind, days: days, total: cum[last], pcum: pcum };
 }
 
 /* ---------- 履歴 ---------- */
@@ -2031,6 +2152,8 @@ function switchView(view) {
   document.querySelectorAll('#tabs button[data-view]').forEach(function(b) {
     b.classList.toggle('active', b.dataset.view === view);
   });
+  // 光るカプセルを、選んだ場所(左から何番目か)へ滑らせる
+  document.getElementById('tabs').style.setProperty('--ti', { input: 0, history: 1, dash: 3, settings: 4 }[view] || 0);
   window.scrollTo(0, 0);
   if (view === 'dash') showDashboard(false);
   else render();
@@ -2750,8 +2873,15 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-19';
+var APP_VERSION = '2026-12-01-20';
 var CHANGELOG = [
+  { version: '2026-12-01-20', title: '見た目をもう一段、磨きました', items: [
+    '後ろの光の色が、予算の状況で変わります(ペースが速いと琥珀、超えると赤)',
+    'ホームの予算の札は、使った割合だけ色が左から満ちる形にしました(輪の代わり)',
+    'アイコンを、色のついたタイルにしました',
+    'グラフに先月の線をうすく重ね、下に「今日」「今週の残り」「先月の同じ日より」の札を並べました',
+    '下のメニューは、選んだ場所に光るカプセルが滑って移ります'
+  ] },
   { version: '2026-12-01-19', title: 'ガラスの感じを強くしました', items: [
     '後ろの光を濃く大きくし、枠をもっと透けるようにしました(とくにホワイトの画面)',
     'ホワイトの画面の上の青い帯をなくしました',
