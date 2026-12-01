@@ -1846,14 +1846,26 @@ function findLeafObj(a, name) {
   }
   return null;
 }
+// 計上月(t.countMonth): PCアプリで「数える月」をずらした取引は、日付ではなくその月の収支として数える
+function dashTxsCountedIn(a, month) {
+  var out = [];
+  Object.keys(a.monthlySnapshots || {}).forEach(function(m) {
+    (a.monthlySnapshots[m].transactions || []).forEach(function(t) {
+      if ((t.countMonth || m) === month) out.push(t);
+    });
+  });
+  return out;
+}
+
 function dashCycleRow(a, c, month, opts) {
   var s0 = monthIdx(c.cycleStartMonth || month);
   var s = s0 + Math.floor((monthIdx(month) - s0) / c.cycleMonths) * c.cycleMonths;
   var from = monthFromIdx(s), to = monthFromIdx(s + c.cycleMonths - 1);
   var used = 0;
   Object.keys(a.monthlySnapshots).forEach(function(m) {
-    if (m < from || m > to) return;
     a.monthlySnapshots[m].transactions.forEach(function(t) {
+      var cm = t.countMonth || m;
+      if (cm < from || cm > to) return;
       if (t.category !== c.name || t.amount >= 0 || t.excluded) return;
       used += Math.abs(t.amount) - (Number(t.riceAmount) || 0);
     });
@@ -1894,8 +1906,7 @@ function txFundPaId(a, t) {
 function dashTotals(a, month) {
   var catTotals = {}, leafTotals = {}, incomeTotals = {}, totalIncome = 0, riceMonth = 0, cycleMonth = 0;
   var fundTotal = 0, fundByPa = {}, fundByLeaf = {};
-  var snap = a.monthlySnapshots[month];
-  (snap ? snap.transactions : []).forEach(function(t) {
+  dashTxsCountedIn(a, month).forEach(function(t) {
     if (t.category === TRANSFER_CATEGORY) return;
     if (t.excluded) return;
     if (t.amount < 0) {
@@ -1935,11 +1946,12 @@ function dashRicePool(a, leaf, month) {
   var months = (+month.slice(0, 4) - +leaf.riceStartMonth.slice(0, 4)) * 12 + (+month.slice(5, 7) - +leaf.riceStartMonth.slice(5, 7)) + 1;
   var total = 0, inMonth = 0;
   Object.keys(a.monthlySnapshots).forEach(function(m) {
-    if (m < leaf.riceStartMonth || m > month) return;
     a.monthlySnapshots[m].transactions.forEach(function(t) {
+      var cm = t.countMonth || m;
+      if (cm < leaf.riceStartMonth || cm > month) return;
       if (!t.riceAmount || t.excluded || t.category === TRANSFER_CATEGORY) return;
       total += Number(t.riceAmount);
-      if (m === month) inMonth += Number(t.riceAmount);
+      if (cm === month) inMonth += Number(t.riceAmount);
     });
   });
   return { remaining: months * leaf.riceBudget - total, spentMonth: inMonth };
@@ -1954,11 +1966,9 @@ function dashRiceRowHtml(a, leaf, month) {
 
 // 予算バーをタップしたときの明細(PCアプリと同じく、振替・計算対象外もそのまま表示する)
 function dashTransactionsFor(a, month, key) {
-  var snap = a.monthlySnapshots[month];
-  if (!snap) return [];
   var isIncome = key.indexOf('income:') === 0;
   var name = key.slice(key.indexOf(':') + 1);
-  return snap.transactions.filter(function(t) {
+  return dashTxsCountedIn(a, month).filter(function(t) {
     if (isIncome) return t.amount > 0 && (t.category || '未分類') === name;
     return t.amount < 0 && (t.category || 'その他') === name;
   }).sort(function(x, y) { return x.date < y.date ? 1 : (x.date > y.date ? -1 : 0); });
@@ -2215,8 +2225,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-1';
+var APP_VERSION = '2026-12-01-2';
 var CHANGELOG = [
+  { version: '2026-12-01-2', title: '収入や支出を「数える月」をずらせるようにしました', items: [
+    '月末の給料が次の月の1日に入ったときなど、PCアプリで「数える月」を前の月にすると、資産の画面の収入・支出もその月の分として数えます',
+    '日付と口座の残高は変わりません'
+  ] },
   { version: '2026-12-01-1', title: '「支出全体」を、実際に払った額にそろえました', items: [
     '資産の画面の「支出全体」に、お米代と、水道のようなまとめ払いも含めました。上の数字と同じになります',
     '予算と比べる行は「生活費」です。その下に、積立から払った分と、お米・まとめ払いの額が出ます'
