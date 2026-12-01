@@ -1816,6 +1816,7 @@ function purposeDashHtml(a, month) {
   return html;
 }
 
+var PERSONAL_PARENT = '個人の買い物';
 function leafToParent(a, leaf) {
   for (var i = 0; i < a.categories.length; i++) {
     var cat = a.categories[i];
@@ -1846,7 +1847,7 @@ function findLeafObj(a, name) {
   }
   return null;
 }
-// 計上月(t.countMonth): PCアプリで「数える月」をずらした取引は、日付ではなくその月の収支として数える
+// 計上月(t.countMonth): PCアプリで「計上月」をずらした取引は、日付ではなくその月の収支として数える
 function dashTxsCountedIn(a, month) {
   var out = [];
   Object.keys(a.monthlySnapshots || {}).forEach(function(m) {
@@ -1909,6 +1910,8 @@ function dashTotals(a, month) {
   dashTxsCountedIn(a, month).forEach(function(t) {
     if (t.category === TRANSFER_CATEGORY) return;
     if (t.excluded) return;
+    // 個人の買い物(親カテゴリ「個人の買い物」の下)は家計の支出に数えない。PCの「現金の精算」で差し引く
+    if (t.amount < 0 && t.category && t.category !== PERSONAL_PARENT && leafToParent(a, t.category) === PERSONAL_PARENT) return;
     if (t.amount < 0) {
       var leaf = t.category || 'その他';
       var parent = t.category ? leafToParent(a, t.category) : 'その他';
@@ -2059,7 +2062,7 @@ function renderDashboard() {
 
   // 今月の予算: 支出全体 → 大項目(子があればタップで子を一括開閉)→ 小項目(タップで明細)
   var totalBudget = 0;
-  a.categories.forEach(function(cat) { totalBudget += parentBudget(cat); });
+  a.categories.forEach(function(cat) { if (cat.name !== PERSONAL_PARENT) totalBudget += parentBudget(cat); });
   // 「支出全体」は積立から払った分も含む。積立から払った月は、それを除いた「生活費」の行も出す(PC版と同じ)
   function fundLineHtml(byPa) {
     if (!byPa) return '';
@@ -2079,6 +2082,7 @@ function renderDashboard() {
   }
   if (t.otherSpend > 0) budgetHtml += plainRow('お米・まとめ払い', t.otherSpend);
   a.categories.forEach(function(cat) {
+    if (cat.name === PERSONAL_PARENT) return; // 個人の買い物は予算の一覧に出さない
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
       var keys = cat.children.map(function(c) { return 'leaf:' + c.name; });
@@ -2225,10 +2229,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-2';
+var APP_VERSION = '2026-12-01-3';
 var CHANGELOG = [
-  { version: '2026-12-01-2', title: '収入や支出を「数える月」をずらせるようにしました', items: [
-    '月末の給料が次の月の1日に入ったときなど、PCアプリで「数える月」を前の月にすると、資産の画面の収入・支出もその月の分として数えます',
+  { version: '2026-12-01-3', title: '個人の買い物を、家計の支出から外しました', items: [
+    '家族のカードで払った個人の買い物は、資産の画面の「支出全体」に入れません。PCアプリの「現金の精算」で、立て替えた分から差し引きます'
+  ] },
+  { version: '2026-12-01-2', title: '収入や支出の「計上月」をずらせるようにしました', items: [
+    '月末の給料が次の月の1日に入ったときなど、PCアプリで「計上月」を前の月にすると、資産の画面の収入・支出もその月の分として数えます',
     '日付と口座の残高は変わりません'
   ] },
   { version: '2026-12-01-1', title: '「支出全体」を、実際に払った額にそろえました', items: [
