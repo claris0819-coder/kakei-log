@@ -2233,7 +2233,7 @@ function formatSavedAt(iso) {
 
 /* ---------- ○月の予算の結果(PCアプリの renderPledge と同じ計算) ----------
    毎月の生活費の予算(お小遣い・個人の買い物・積立から払う分・まとめ払い・お米枠を除く)を月の合計で比べる。
-   超えたら翌月のお小遣いを2人で等分して減らす(2人が「仕方なかった月」と承認したら減らさない)。
+   超えたら、超えた額を2人で半分ずつ「現金の精算」で家計に戻す(2人が「仕方なかった月」と承認したら戻さない)。
    余ったら、生活防衛資金に移すと目標の達成が何日早まるかを出す。データは資産データ.json(PCが保存)を読むだけ */
 var ALLOWANCE_PARENT = 'お小遣い';
 function plAddMonths(m, n) { return monthFromIdx(monthIdx(m) + n); }
@@ -2307,8 +2307,7 @@ function pledgeCardsHtml(a, month, t) {
   var start = a.pledgeStart || '2026-12';
   var trial = month < start;
   var ongoing = month >= localMonthKey(new Date());
-  var next = plMonthName(plAddMonths(month, 1));
-  var rec = (a.pledgeMonths || {})[month] || {};
+    var rec = (a.pledgeMonths || {})[month] || {};
   var info = plReserveInfo(a);
   var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : '') + '</h2>';
   if (p.rem < 0) {
@@ -2316,13 +2315,13 @@ function pledgeCardsHtml(a, month, t) {
     var skip = rec.skip || {};
     var skipped = people.every(function(x) { return skip[x.name]; });
     h += '<div class="pl-lead bad">予算を ' + fmtYen(over) + (ongoing ? ' 超えています' : ' 超えました') + '</div>';
-    if (skipped) h += '<div class="pl-note">2人が「仕方なかった月」と承認したので、' + next + 'のお小遣いは減らしません。</div>';
+    if (skipped) h += '<div class="pl-note">2人が「仕方なかった月」と承認したので、精算で戻す分はありません。</div>';
     else {
-      h += '<div class="pl-note">' + (trial ? 'このしくみを当てはめると、' + next + 'のお小遣いはこうなります(超えた額を2人で等分)。'
-        : (ongoing ? 'このまま月が終わると、' : '') + next + 'のお小遣いを、超えた額の分だけ2人で等分して減らします。') + '</div>';
+      h += '<div class="pl-note">' + (trial ? 'このしくみを当てはめると、超えた額を2人で半分ずつ、精算で家計に戻すことになります。'
+        : (ongoing ? 'このまま月が終わると、' : '') + '超えた額を2人で半分ずつ、' + plMonthName(month) + '分の「現金の精算」で家計に戻します(お小遣いの振込額はそのまま)。') + '</div>';
       people.forEach(function(x) {
         var cut = Math.min(each, x.amount);
-        h += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">' + fmtYen(x.amount) + ' → <b>' + fmtYen(x.amount - cut) + '</b> <span style="color:var(--bad);">(−' + fmtYen(cut) + ')</span></span></div>';
+        h += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">精算で戻す <b style="color:var(--bad);">' + fmtYen(cut) + '</b></span></div>';
       });
       if (!ongoing && !trial) {
         h += '<div class="pl-note">仕方なかった月の承認: ' + people.map(function(x) { return escapeHtml(x.name) + (skip[x.name] ? ' ✓' : ' まだ'); }).join(' / ') + '(承認はPCアプリで)</div>';
@@ -2336,9 +2335,9 @@ function pledgeCardsHtml(a, month, t) {
         : (rec.moved ? fmtYen(p.rem) + ' を生活防衛資金に移したので、目標の達成が' : fmtYen(p.rem) + ' を生活防衛資金に移すと、目標の達成が'),
         d0, ongoing || !rec.moved ? '早まります' : '早まりました', false);
     }
-    if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額の分だけ' + next + 'のお小遣いが減ります(2人で等分)。</div>';
+    if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額を2人で半分ずつ、月末の精算で家計に戻します。</div>';
   }
-  if (trial) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分ではお小遣いは減りません。</div>';
+  if (trial) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分は精算に入りません。</div>';
   h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
   var html = '<div class="card' + (p.rem < 0 ? ' pl-over' : '') + '">' + h + '</div>';
 
@@ -2576,8 +2575,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-16';
+var APP_VERSION = '2026-12-01-17';
 var CHANGELOG = [
+  { version: '2026-12-01-17', title: '予算を超えた分は、月末の精算で戻す形にしました', items: [
+    '予算を超えた月は、超えた額を2人で半分ずつ、その月の「現金の精算」で家計に戻します。お小遣いの振込額は変わりません',
+    '資産の画面の「○月の予算の結果」に、1人あたり精算で戻す額が出ます'
+  ] },
   { version: '2026-12-01-16', title: 'スーパーの週予算の「繰越」の出し方を変えました', items: [
     '「繰越 +¥X」は「先週までの余り ¥X(予算には足しません)」にしました。超えているときは「先週までの超過」と出ます。週の予算は今までどおり毎週同じ額です',
     '月をまたぐ週は、月の1日を含む週から新しい月として数えます(例: 11/30〜12/6 は12月の最初の週)'
