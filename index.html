@@ -451,9 +451,33 @@
   .tabbar button.active::after { display: none; }
   .tabbar button span { font-size: 9.5px; font-weight: 600; line-height: 13px; max-height: 0; opacity: 0; overflow: hidden; transition: max-height .3s, opacity .3s; }
   .tabbar button.active span { max-height: 13px; opacity: 1; }
-  #app.enter .bhead .fill { animation: grow 1s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(.2s + var(--i, 0) * .05s); }
+  /* 資産の画面の予算の内訳も、ホームと同じ札にする(親カテゴリごとに1枚。開くと、下のカテゴリが同じ札の中に並ぶ) */
+  .blist .dash-sect { margin: 18px 0 0; padding: 0 8px; }
+  .dash-row.drow { position: relative; z-index: 0; margin: 0 -14px; padding: 10px 14px; border-bottom: 0; grid-template-columns: 40px minmax(0, 1fr) auto; }
+  .drow .fill { position: absolute; inset: 0 auto 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(90deg, var(--f1), var(--f2) calc(100% - 26px), transparent); }
+  .drow .fill.full { background: linear-gradient(90deg, rgba(248,113,113,.36), rgba(248,113,113,.16)); }
+  .drow .cic { width: 40px; height: 40px; }
+  .dash-row.drow .rm { font-weight: 300; font-size: 19px; letter-spacing: -.03em; }
+  .dash-row.drow.child { grid-template-columns: 32px minmax(0, 1fr) auto; padding-left: 26px; border-top: 1px solid var(--border); }
+  .drow.child .cic { width: 32px; height: 32px; box-shadow: inset 0 1px 0 rgba(255,255,255,.35); }
+  .dash-row.drow.child .rm { font-size: 16px; }
+  .dcard .dash-sub, .dcard .dash-detail { padding-left: 12px; }
+  .dcard > .dash-sub:last-child, .dcard > .dash-detail:last-child { padding-bottom: 10px; }
+  /* 記録した瞬間: ボタンがチェックに変わり、ボタンから光が広がる */
+  button.btn#submitBtn { position: relative; overflow: hidden; }
+  #submitBtn .ck { position: absolute; inset: 0; display: grid; place-items: center; background: linear-gradient(140deg, #19B88C, #4ADEB0); opacity: 0; transition: opacity .18s; }
+  #submitBtn.done .ck { opacity: 1; }
+  #submitBtn .ck path { stroke-dasharray: 30; stroke-dashoffset: 30; }
+  #submitBtn.done .ck path { animation: tick .4s .08s cubic-bezier(.2,.8,.2,1) forwards; }
+  @keyframes tick { to { stroke-dashoffset: 0; } }
+  .burst { position: fixed; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; pointer-events: none; z-index: 60;
+    background: radial-gradient(circle, rgba(74,222,176,.6), rgba(74,222,176,.4) 45%, rgba(74,222,176,0) 70%); animation: burst .8s cubic-bezier(.2,.8,.2,1) forwards; }
+  .burst::after { content: ""; position: absolute; inset: 0; border-radius: 50%; background: radial-gradient(circle, transparent 56%, rgba(74,222,176,.85) 63%, transparent 70%); }
+  @keyframes burst { from { transform: scale(.4); opacity: 1; } to { transform: scale(28); opacity: 0; } }
+  #app.enter .bhead .fill, #app.enter .drow .fill { animation: grow 1s cubic-bezier(.2,.8,.2,1) backwards; animation-delay: calc(.2s + var(--i, 0) * .05s); }
   @media (prefers-reduced-motion: reduce) {
-    #app.enter .bhead .fill { animation: none; }
+    #app.enter .bhead .fill, #app.enter .drow .fill { animation: none; }
     body, .tabbar .tcap, .tabbar button span { transition: none; }
   }
 </style>
@@ -1328,12 +1352,6 @@ function tintIcon(name, color, iconSize, cls) {
   return '<span class="' + cls + '" style="' + tileStyle(color) + '">' + icon(name, iconSize, 2) + '</span>';
 }
 function pctColor(p) { return p >= 100 ? 'var(--bad)' : (p >= 80 ? 'var(--warn)' : 'var(--good)'); }
-function ringHtml(name, used, budget) {
-  var p = budget > 0 ? Math.min(100, used / budget * 100) : 0, C = 2 * Math.PI * 21.5;
-  return '<span class="ring"><svg class="r" viewBox="0 0 48 48" width="48" height="48"><circle cx="24" cy="24" r="21.5" fill="none" stroke="var(--track)" stroke-width="3"/>' +
-    (p > 0 ? '<circle class="arc" cx="24" cy="24" r="21.5" fill="none" stroke="' + pctColor(budget > 0 ? used / budget * 100 : 0) + '" stroke-width="3" stroke-linecap="round" stroke-dasharray="' + (C * p / 100).toFixed(1) + ' ' + C.toFixed(1) + '"/>' : '') +
-    '</svg><span class="cic" style="background:' + catStyle(name)[1] + '2e; color:' + catStyle(name)[1] + ';">' + icon(catStyle(name)[0], 19) + '</span></span>';
-}
 function numFmt(n) { return Math.abs(Math.round(n)).toLocaleString('ja-JP'); }
 function monthOptionsHtml(months, selected) {
   return months.map(function(m) { return optionHtml(m, m === selected, m.replace('-', '.')); }).join('');
@@ -1965,7 +1983,8 @@ function openInput(editId) {
         '<select id="f_payer" hidden>' + payerOptions + '</select><select id="f_method" hidden>' + methodOptions + '</select>' +
       '</div>' +
       '<div class="memo-box">' + icon('pen', 15) + '<input type="text" id="f_memo" placeholder="メモ" value="' + escapeHtml(defaultMemo) + '" aria-label="メモ"></div>' +
-      '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新' : '記録する') + '</button>' +
+      '<button type="submit" class="btn" id="submitBtn">' + (editingEntry ? '更新' : '記録する') +
+        '<span class="ck" aria-hidden="true"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span></button>' +
       (editingEntry ? '<button type="button" class="btn danger" id="deleteBtn">削除</button>' : '') +
       '<div class="msg" id="msg"></div>' +
     '</form>');
@@ -2074,8 +2093,13 @@ function openInput(editId) {
   document.getElementById('entryForm').addEventListener('submit', onSubmit);
   var del = document.getElementById('deleteBtn');
   if (del) del.addEventListener('click', function() { onDelete(EDITING_ID); });
-  // 入力の印は、画面を動かさずに入れる(上がる動きの途中で紙がずれないように)
-  if (!editingEntry) setTimeout(function() { try { amountEl.focus({ preventScroll: true }); } catch (e) { amountEl.focus(); } }, 60);
+  // 新しい記録は、金額の入力から始める。iPhoneは、押した操作の中で入力の印を入れないと数字のキーが出ないので、
+  // 待たずにここで入れる(画面は動かさない: 上がる動きの途中で紙がずれないように)。入らなかったときだけ、少し後にもう一度
+  if (!editingEntry) {
+    var focusAmount = function() { try { amountEl.focus({ preventScroll: true }); } catch (e) { amountEl.focus(); } };
+    focusAmount();
+    setTimeout(function() { if (document.activeElement !== amountEl) focusAmount(); }, 60);
+  }
 }
 
 function startEdit(id) { openInput(id); }
@@ -2117,15 +2141,29 @@ async function onSubmit(ev) {
   storageSet('lastPayer' + SPACE_KEY_SUFFIX, entry.payer);
   storageSet('lastMethod' + SPACE_KEY_SUFFIX, entry.paymentMethod);
 
-  var wasEditing = !!EDITING_ID;
+  var wasEditing = !!EDITING_ID, btn = document.getElementById('submitBtn');
+  if (btn.classList.contains('done')) return; // チェックを出している間の、二度押し
   try {
     if (wasEditing) updateEntry(EDITING_ID, entry); else submitEntry(entry);
     var fund = fundOf(entry.category);
-    closeSheet();
-    render();
-    showToast((wasEditing ? '更新しました' : '記録しました') +
-      (fund ? '。' + fund + ' から代表口座へ ' + fmtYen(Number(entry.amount)) + ' を振り替えてください(ベルの印から確認できます)' : ''));
+    var finish = function() {
+      closeSheet();
+      render();
+      showToast((wasEditing ? '更新しました' : '記録しました') +
+        (fund ? '。' + fund + ' から代表口座へ ' + fmtYen(Number(entry.amount)) + ' を振り替えてください(ベルの印から確認できます)' : ''));
+    };
     flushPending({ allowLogin: true });
+    if (sheetQuiet()) { finish(); return; }
+    // ボタンをチェックに変え、ボタンの真ん中から光を広げてから、画面を閉じる
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    btn.classList.add('done');
+    var r = btn.getBoundingClientRect(), burst = document.createElement('div');
+    burst.className = 'burst';
+    burst.style.left = (r.left + r.width / 2) + 'px';
+    burst.style.top = (r.top + r.height / 2) + 'px';
+    document.body.appendChild(burst);
+    setTimeout(function() { burst.remove(); }, 1100);
+    setTimeout(finish, 560);
   } catch (err) {
     msg.className = 'msg err';
     msg.textContent = err.message || String(err);
@@ -2487,8 +2525,12 @@ function dashBudgetRow(label, used, budget, opts) {
   var right = hasBudget
     ? rmCellHtml(rem)
     : '<small class="lb"></small><span class="av" style="color:var(--muted);">' + (used > 0 ? fmtYen(used) : '—') + '</span>';
-  return '<div class="dash-row ringed' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
-    ringHtml(iconName, used, budget) +
+  // ホームの札と同じ: 色つきのタイルと、使った割合だけ左から満ちる色(超えたら全体を赤く)
+  var pct = hasBudget ? used / budget * 100 : 0, col = catStyle(iconName)[1];
+  var fill = pct <= 0 ? '' : (rem < 0 ? '<i class="fill full" style="width:100%"></i>'
+    : '<i class="fill" style="width:max(40px,' + pct.toFixed(1) + '%); --f1:' + col + '5c; --f2:' + col + '2e;"></i>');
+  return '<div class="dash-row ringed drow' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' + fill +
+    catIcon(iconName, opts.child ? 16 : 20) +
     '<div class="nm"><div class="n1">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</div>' +
     '<div class="n2 num">' + (hasBudget ? fmtYen(used) + ' / ' + fmtYen(budget) : (used > 0 ? (opts.noBudgetText || '予算なし') : '')) + (opts.note ? ' ' + opts.note : '') + '</div></div>' +
     '<div class="rm num">' + right + '</div></div>';
@@ -2699,13 +2741,17 @@ function renderDashboard() {
     '<div class="dash-life"><div class="top"><span class="t">生活費</span><span class="r num"><small' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(lifeRem) + '</small><b' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remAmt(lifeRem) + '</b></span></div>' +
     '<div class="hb"><i style="width:' + lifePct + '%; background:' + pctColor(totalBudget > 0 ? t.budgetSpend / totalBudget * 100 : 0) + ';"></i></div>' +
     '<div class="sub num"><span>使用 ' + fmtYen(t.budgetSpend) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div></div>';
-  var lifeHtml = '', otherHtml = '';
+  var lifeHtml = '', otherHtml = '', cardN = 0;
   a.categories.forEach(function(cat) {
     if (cat.name === PERSONAL_PARENT) return; // 個人の買い物は予算の一覧に出さない
     var h = '';
     // 生活費に入る親 = 毎月の予算があるか、生活費としての支払いがあるもの。それ以外(積立から払う・まとめ払い・予算なし)は下の欄へ
     var inLife = parentBudget(cat) > 0 || (t.catTotals[cat.name] || 0) > 0;
-    var put = function() { if (inLife) lifeHtml += h; else otherHtml += h; };
+    // 親カテゴリごとに、ガラスの札1枚にまとめる
+    var put = function() {
+      h = '<div class="bcard dcard" style="--i:' + (cardN++) + '">' + h + '</div>';
+      if (inLife) lifeHtml += h; else otherHtml += h;
+    };
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
       // 親の行を押すと、下のカテゴリが開く。予算を超えたカテゴリがある親は、最初から開いておく(PCと同じ)
@@ -2746,9 +2792,9 @@ function renderDashboard() {
     put();
   });
 
-  var budgetHtml = headHtml +
-    (lifeHtml ? '<div class="dash-sect">生活費の内訳</div><div class="dash-in">' + lifeHtml + '</div>' : '') +
-    (otherHtml ? '<div class="dash-sect">生活費に含めないもの<small>積立から払う・まとめ払い・予算なし</small></div><div class="dash-in">' + otherHtml + '</div>' : '');
+  var budgetHtml = headHtml;
+  var budgetCardsHtml = (lifeHtml ? '<div class="dash-sect">生活費の内訳</div>' + lifeHtml : '') +
+    (otherHtml ? '<div class="dash-sect">生活費に含めないもの<small>積立から払う・まとめ払い・予算なし</small></div>' + otherHtml : '');
 
   var incomeCats = Object.keys(t.incomeTotals).sort(function(x, y) { return t.incomeTotals[y] - t.incomeTotals[x]; });
   var incomeHtml = incomeCats.length === 0 ? '<div class="empty-note">この月の入金はありません</div>' :
@@ -2825,6 +2871,7 @@ function renderDashboard() {
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
     '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
+    (budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
     '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' +
     ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
@@ -2873,8 +2920,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-20';
+var APP_VERSION = '2026-12-01-21';
 var CHANGELOG = [
+  { version: '2026-12-01-21', title: '記録した瞬間の動きを足しました', items: [
+    '「記録する」を押すと、ボタンがチェックに変わって光が広がります',
+    '「+」を押すと、すぐ金額を打てるように、数字のキーが出た状態で始まります',
+    '資産の画面の予算の内訳を、ホームと同じ札の形にそろえました'
+  ] },
   { version: '2026-12-01-20', title: '見た目をもう一段、磨きました', items: [
     '後ろの光の色が、予算の状況で変わります(ペースが速いと琥珀、超えると赤)',
     'ホームの予算の札は、使った割合だけ色が左から満ちる形にしました(輪の代わり)',
