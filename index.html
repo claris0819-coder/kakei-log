@@ -915,6 +915,53 @@ function monthUsageByCategory(log) {
   return map;
 }
 
+/* ---------- 予算のあるカテゴリの使用額: カード明細とスマホの入力を合わせる ----------
+   スマホの入力だけで数えると、入力し忘れたカード払いが引かれない。PCのデータ(資産データ.json)が読めているときは、
+   ・カード明細を取り込んである日まで: 明細の額(現金以外の取引。積立から払う扱いのものは除く)
+   ・それより後のカード払い、と、現金払い: スマホの入力の額
+   を足す。PCのデータが読めないとき(共有されていないアカウントなど)は、今までどおりスマホの入力だけで数える */
+var CASH_ACCOUNT_ID = 'cash-wallet';
+function assetLastCardDate() {
+  var a = DASH.asset, last = '';
+  if (!a || !a.monthlySnapshots || !a.accounts) return '';
+  var isCard = {};
+  a.accounts.forEach(function(x) { if (x.type === 'card') isCard[x.id] = true; });
+  Object.keys(a.monthlySnapshots).forEach(function(m) {
+    (a.monthlySnapshots[m].transactions || []).forEach(function(t) { if (isCard[t.accountId] && t.date > last) last = t.date; });
+  });
+  return last;
+}
+function budgetUsage(category, month, exceptId) {
+  var last = assetLastCardDate(), sum = 0;
+  if (last) {
+    var a = DASH.asset;
+    Object.keys(a.monthlySnapshots).forEach(function(m) {
+      (a.monthlySnapshots[m].transactions || []).forEach(function(t) {
+        if ((t.countMonth || m) !== month || t.category !== category) return;
+        if (!(t.amount < 0) || t.excluded || t.accountId === CASH_ACCOUNT_ID || t.date > last) return;
+        if (txFundPaId(a, t)) return;
+        sum += Math.abs(t.amount) - (Number(t.riceAmount) || 0);
+      });
+    });
+  }
+  STATE.log.forEach(function(e) {
+    if (e.id === exceptId || e.category !== category || !e.date || e.date.slice(0, 7) !== month) return;
+    if (last && e.paymentMethod !== '現金' && e.date <= last) return; // 明細の額で数えた分
+    sum += budgetAmount(e);
+  });
+  return sum;
+}
+// ホームを出したあと、PCのデータを裏で読む。読めたらホームを作り直す(読めなくても何もしない)
+var ASSET_BG_LOADING = false;
+function loadAssetInBackground(force) {
+  if (ASSET_BG_LOADING || (DASH.asset && !force)) return;
+  ASSET_BG_LOADING = true;
+  Promise.all([readJson(ASSET_FILE_NAME), fileModifiedTime(ASSET_FILE_NAME)]).then(function(r) {
+    DASH.asset = r[0]; DASH.savedAt = r[1];
+    if (VIEW !== 'dash') render();
+  }).catch(function() { /* 共有されていないなど。スマホの入力だけで数える */ }).then(function() { ASSET_BG_LOADING = false; });
+}
+
 // お米枠: 開始月から毎月 riceBudget ずつたまり、お米代の分だけ減る(使わなかった分は翌月に繰り越す)
 function ricePool(c, log, month) {
   if (!(c.riceBudget > 0) || !c.riceStartMonth || month < c.riceStartMonth) return null;
@@ -1178,6 +1225,9 @@ function renderHome() {
   var config = STATE.config, log = STATE.log;
   var usage = monthUsageByCategory(log);
   var budgetCats = config.categories.filter(function(c) { return c.budget > 0; });
+  // 予算のあるカテゴリは、カード明細も合わせた額にする
+  budgetCats.forEach(function(c) { usage[c.name] = budgetUsage(c.name, SELECTED_MONTH); });
+  var statementUntil = assetLastCardDate();
   var totalBudget = 0, totalUsed = 0;
   budgetCats.forEach(function(c) { totalBudget += c.budget; totalUsed += (usage[c.name] || 0); });
   var remaining = totalBudget - totalUsed;
@@ -1242,7 +1292,8 @@ function renderHome() {
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
         ? '<div class="cap">残り</div>' + bigYen(remaining, remaining < 0 ? 'neg' : '') +
-          '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>使用 ' + fmtYen(totalUsed) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div>'
+          '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>使用 ' + fmtYen(totalUsed) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div>' +
+          (statementUntil ? '<div class="sub num" style="margin-top:4px; opacity:.75;"><span>カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで反映</span></div>' : '')
         : '<div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0))) +
     '</div>' +
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
@@ -1391,6 +1442,7 @@ async function refreshData() {
     STATE.config = data.config;
     STATE.log = data.log;
     render();
+    loadAssetInBackground(true);
     flushPending({ allowLogin: true });
   } catch (err) {
     if (btn) btn.disabled = false;
@@ -1531,7 +1583,7 @@ function openInput(editId) {
     var showRice = !!riceCategoryNames[cat] && hasRiceCb.checked;
     var add = Math.max(0, amount - (showRice ? (Number(riceEl.value) || 0) : 0));
     var month = (dateInput.value || todayStr).slice(0, 7);
-    var used = usageExcept(cat, month, EDITING_ID);
+    var used = budgetUsage(cat, month, EDITING_ID);
     var rem = c.budget - used, rem2 = rem - add;
     var p = Math.min(100, used / c.budget * 100), p2 = Math.min(100, (used + add) / c.budget * 100);
     var weekHtml = '';
@@ -2232,8 +2284,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-4';
+var APP_VERSION = '2026-12-01-5';
 var CHANGELOG = [
+  { version: '2026-12-01-5', title: 'ホームの「残り」に、カード明細を反映します', items: [
+    'スマホに入力していないカード払いも、PCでカード明細を取り込むと「残り」から引かれます。上の数字の下に「カード明細 11/27 まで反映」と出ます',
+    'それより後の日付のカード払いと、現金払いは、今までどおりスマホの入力で数えます',
+    '今週の残り(スーパー)は、今までどおりスマホの入力だけで数えます'
+  ] },
   { version: '2026-12-01-4', title: '積立の口座に付いた利息を表示します', items: [
     '資産の画面で、積立の口座に付いた利息を「利息 +¥254」のように出します。残高が銀行の数字と合います',
     '設定の「画面の色」の名前を、自動・ホワイト・ブラックに変えました'
@@ -2387,6 +2444,7 @@ async function boot() {
     STATE.log = data.log;
     document.getElementById('tabs').hidden = false;
     render();
+    loadAssetInBackground(false);
     showWhatsNew(false);
     rememberLoginHint();
     flushPending({ allowLogin: true });
