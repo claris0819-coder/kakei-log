@@ -868,8 +868,9 @@ function addDays(d, n) {
 }
 
 // 週予算(config.categories の weeklyBudget)。週は月曜〜日曜の7日間で、月をまたいでも
-// 1週分の予算とする。週は「月曜日が属する月」の週として数え(例: 9/28〜10/4は9月第4週)。
-// 繰越額(同じ月の前の週までの残り/超過の合計、月が変わるとリセット)は参考表示のみで、
+// 1週分の予算とする。週は「日曜日が属する月」の週として数える = 月の1日を含む週から新しい月
+// (例: 11/30〜12/6は12月第1週。2026-12-01 利用者の希望で、月曜日の月から変更)。
+// 「先週までの余り」(同じ月の前の週までの残り/超過の合計、月が変わると0から)は参考表示のみで、
 // 使いすぎ防止のため今週の予算には加算しない。
 // 各記録がどの週の予算に入るかは、入力時に選んだ「今週分/来週分」(budgetWeek)で決める。
 // 土日に翌週分をまとめ買いすることが多いため、選択の無い記録(以前の記録)は
@@ -899,14 +900,15 @@ function weeklyStatus(c, log, monday) {
     });
     return sum;
   }
-  var ownerMonth = monday.getMonth();
+  var ownerMonth = addDays(monday, 6).getMonth();
   var carryover = 0, weekNo = 1;
-  for (var m = addDays(monday, -7); m.getMonth() === ownerMonth; m = addDays(m, -7)) {
+  for (var m = addDays(monday, -7); addDays(m, 6).getMonth() === ownerMonth; m = addDays(m, -7)) {
     carryover += c.weeklyBudget - spentBetween(m);
     weekNo++;
   }
   return {
     label: (ownerMonth + 1) + '月第' + weekNo + '週',
+    weekNo: weekNo,
     range: weekRangeShort(monday),
     carryover: carryover,
     spent: spentBetween(monday)
@@ -932,7 +934,11 @@ function viewedMonday(c, log) {
   var m;
   if (WEEK_VIEW) m = parseYmd(WEEK_VIEW);
   else if (SELECTED_MONTH === localMonthKey(new Date())) m = r.thisMonday;
-  else m = mondayOf(new Date(+SELECTED_MONTH.slice(0, 4), +SELECTED_MONTH.slice(5, 7), 0));
+  else {
+    // その月の最後の週 = 日曜日がその月に入る、いちばん後の週
+    m = mondayOf(new Date(+SELECTED_MONTH.slice(0, 4), +SELECTED_MONTH.slice(5, 7), 0));
+    if (addDays(m, 6).getMonth() !== +SELECTED_MONTH.slice(5, 7) - 1) m = addDays(m, -7);
+  }
   if (m < r.min) m = r.min;
   if (m > r.max) m = r.max;
   return m;
@@ -958,7 +964,8 @@ function weekCardHtml(c, log) {
     '<div class="top" style="font-size:12px;"><span style="color:var(--muted);">使用</span><span class="amt">' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span></div>' +
     '<div class="bar-outer"><div class="bar-inner ' + wBarClass + '" style="width:' + wPct + '%"></div></div>' +
     '<div style="font-size:11px; margin-top:4px; color:var(--muted);">' + remLabel(wRem) + ' <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(wRem) + '</span>' +
-    '(繰越 ' + (w.carryover > 0 ? '+' : '') + fmtYen(w.carryover) + ')</div>';
+    '</div><div style="font-size:11px; margin-top:2px; color:var(--muted);">' + (w.weekNo === 1 ? '今月の最初の週です'
+      : (w.carryover < 0 ? '先週までの超過 <span style="color:var(--bad); font-weight:700;">' : '先週までの余り <span style="font-weight:700;">') + fmtYen(Math.abs(w.carryover)) + '</span>(予算には足しません)') + '</div>';
 }
 
 // 週の切り替えは週予算の部分だけ描き直す(入力中の内容を消さないため)
@@ -2569,8 +2576,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-15';
+var APP_VERSION = '2026-12-01-16';
 var CHANGELOG = [
+  { version: '2026-12-01-16', title: 'スーパーの週予算の「繰越」の出し方を変えました', items: [
+    '「繰越 +¥X」は「先週までの余り ¥X(予算には足しません)」にしました。超えているときは「先週までの超過」と出ます。週の予算は今までどおり毎週同じ額です',
+    '月をまたぐ週は、月の1日を含む週から新しい月として数えます(例: 11/30〜12/6 は12月の最初の週)'
+  ] },
   { version: '2026-12-01-15', title: '記録の画面が下からすっと上がるようになりました', items: [
     '「+」を押すと、記録の画面が下から滑らかに上がってきます。閉じるときも同じ速さで下へ戻ります',
     '記録の画面を、画面の上近くまで広げました',
