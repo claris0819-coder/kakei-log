@@ -92,6 +92,14 @@
   .ring svg.r { position: absolute; inset: 0; transform: rotate(-90deg); }
   .ring .cic { position: absolute; inset: 6px; }
   .brow .nm { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  .bgroup { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .08em; }
+  .list > .bgroup:first-child { padding-top: 4px; }
+  .bgap { height: 10px; border-bottom: 1px solid var(--border); margin-bottom: 0; }
+  .brow.child { padding-left: 12px; }
+  .bgroup .num { font-weight: 500; letter-spacing: 0; }
+  .lrow.fund .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .lrow.fund .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-right: 6px; }
+  .lrow.fund .t2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
   .brow .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
   .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
   .brow .rm small.lb { margin: 0 6px 0 0; }
@@ -1250,9 +1258,22 @@ function renderHome() {
   var groupMembers = {};
   budgetCats.forEach(function(c) { if (c.parent) (groupMembers[c.parent] = groupMembers[c.parent] || []).push(c); });
 
+  var lastParent = null;
   var rows = budgetCats.map(function(c) {
     var used = usage[c.name] || 0, rem = c.budget - used;
-    var html = '<div class="brow" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
+    // 親カテゴリの見出し(親の名前がカテゴリと同じ、単独のものには付けない)。右に、その親の残りの合計
+    var head = '';
+    if (c.parent && c.parent !== c.name && c.parent !== lastParent) {
+      var gm = groupMembers[c.parent] || [], hb = 0, hu = 0;
+      gm.forEach(function(m) { hb += m.budget; hu += (usage[m.name] || 0); });
+      head = '<div class="bgroup"><span>' + escapeHtml(c.parent) + '</span>' +
+        (gm.length >= 2 ? '<span class="num"' + (hb - hu < 0 ? ' style="color:var(--bad)"' : '') + '>残り ' + fmtYen(hb - hu) + '</span>' : '') + '</div>';
+    }
+    // 親のあるカテゴリの並びのあとに単独のカテゴリが来るときは、すき間を空けて仲間に見えないようにする
+    var solo = !c.parent || c.parent === c.name;
+    if (solo && lastParent && lastParent !== '(solo)') head = '<div class="bgap"></div>';
+    lastParent = solo ? '(solo)' : c.parent;
+    var html = head + '<div class="brow' + (c.parent && c.parent !== c.name ? ' child' : '') + '" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
       '<div class="nm">' + escapeHtml(c.name) + '</div>' +
       '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + '<small class="lb">残り</small><span class="av">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span></div></div>';
     if (!HOME_OPEN[c.name]) return html;
@@ -1274,10 +1295,34 @@ function renderHome() {
     return html + d + '</div>';
   }).join('');
 
-  // 予算のないカテゴリで、この月に支払いがあったもの
+  // 積立から払うカテゴリ(医療(定期)・旅行など)。積立ごとに1行で、残り = 積立の残高 − まだ振り替えていない支払い。
+  // 残高はPCのデータから(読めないときは、今月の使用だけ出す)
+  var fundNames = {}, fundCats = {};
+  (config.allCategories || []).forEach(function(c) {
+    var f = fundOf(c.name);
+    if (!f) return;
+    fundNames[c.name] = true;
+    (fundCats[f] = fundCats[f] || []).push(c.name);
+  });
+  var pendingFund = isCurrentMonth ? pendingByFund() : {};
+  var fundRows = Object.keys(fundCats).map(function(f) {
+    var usedF = 0;
+    fundCats[f].forEach(function(n) { usedF += (usage[n] || 0); });
+    var pa = DASH.asset && (DASH.asset.purposeAccounts || []).filter(function(x) { return x.name === f; })[0];
+    var right = '<div class="am num">' + fmtYen(usedF) + '</div>';
+    if (pa) {
+      var bal = purposeBalanceAtMonthEnd(DASH.asset, pa, SELECTED_MONTH);
+      (pendingFund[f] || []).forEach(function(e) { bal -= Number(e.amount) || 0; });
+      right = '<div class="rm num" style="color:' + (bal < 0 ? 'var(--bad)' : 'var(--navy)') + ';"><small class="lb">残り</small><span class="av">' + fmtYen(bal) + '</span></div>';
+    }
+    return '<div class="lrow fund">' + catIcon(fundCats[f][0], 18) + '<div><div class="t1">' + escapeHtml(fundCats[f].join('・')) + '</div>' +
+      '<div class="t2"><span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(f) + '</span>' + (pa ? ' 今月の使用 ' + fmtYen(usedF) : '') + '</div></div>' + right + '</div>';
+  }).join('');
+
+  // 予算のないカテゴリで、この月に支払いがあったもの(積立から払うものは上の欄に出すので除く)
   var budgetNames = {};
   budgetCats.forEach(function(c) { budgetNames[c.name] = true; });
-  var otherRows = Object.keys(usage).filter(function(n) { return !budgetNames[n] && usage[n] > 0; })
+  var otherRows = Object.keys(usage).filter(function(n) { return !budgetNames[n] && !fundNames[n] && usage[n] > 0; })
     .sort(function(a, b) { return usage[b] - usage[a]; }).map(function(n) {
       var fund = fundOf(n);
       return '<div class="lrow">' + catIcon(n, 18) + '<div><div class="t1">' + escapeHtml(n) + '</div>' +
@@ -1299,6 +1344,7 @@ function renderHome() {
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
     (rows ? '<div class="list">' + rows + '</div>'
       : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
+    (fundRows ? '<div class="section-label"><span>積立から払う</span></div><div class="list" style="margin-top:0;">' + fundRows + '</div>' : '') +
     (otherRows ? '<div class="section-label"><span>予算のないカテゴリ(使用金額)</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
 
   document.getElementById('monthSelect').addEventListener('change', function() {
@@ -2284,8 +2330,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-5';
+var APP_VERSION = '2026-12-01-6';
 var CHANGELOG = [
+  { version: '2026-12-01-6', title: 'ホームに、親カテゴリと「積立から払う」を出します', items: [
+    '予算の一覧に、食費・おでかけなどの親カテゴリの見出しを付けました。右に、その親の残りの合計が出ます',
+    '「積立から払う」の欄を足しました。医療(定期)・旅行などが、積立ごとに並び、積立の残りが出ます'
+  ] },
   { version: '2026-12-01-5', title: 'ホームの「残り」に、カード明細を反映します', items: [
     'スマホに入力していないカード払いも、PCでカード明細を取り込むと「残り」から引かれます。上の数字の下に「カード明細 11/27 まで反映」と出ます',
     'それより後の日付のカード払いと、現金払いは、今までどおりスマホの入力で数えます',
