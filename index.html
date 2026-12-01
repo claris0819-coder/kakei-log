@@ -280,6 +280,23 @@
   .dash-row.ringed.child .rm { font-size: 15px; }
   .dash-sub { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 8px 66px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--border); }
   .dash-sub b { font-weight: 600; white-space: nowrap; }
+  /* 上下の関係: 支出全体 → 生活費(見出し)→ 内訳は左に線を引いて一段下げる */
+  .dash-total { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 4px 0 12px; }
+  .dash-total .l b { display: block; font-size: 14px; }
+  .dash-total .l span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
+  .dash-total .v { font-size: 18px; font-weight: 700; white-space: nowrap; }
+  .dash-life { background: var(--gray-soft); border-radius: 16px; padding: 12px 14px; }
+  .dash-life .top { display: flex; justify-content: space-between; align-items: baseline; }
+  .dash-life .t { font-size: 15px; font-weight: 700; }
+  .dash-life .r small { font-size: 11px; color: var(--muted); margin-right: 6px; }
+  .dash-life .r b { font-size: 20px; }
+  .dash-life .hb { height: 6px; border-radius: 99px; background: var(--track); margin: 8px 0 6px; overflow: hidden; }
+  .dash-life .hb i { display: block; height: 100%; border-radius: 99px; }
+  .dash-life .sub { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); }
+  .dash-sect { margin: 16px 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .06em; }
+  .dash-sect small { display: block; font-weight: 400; letter-spacing: 0; font-size: 11px; margin-top: 2px; }
+  .dash-in { margin-left: 6px; padding-left: 12px; border-left: 2px solid var(--border); }
+  .dash-in > .dash-row:last-child { border-bottom: 0; }
   .dash-detail { padding: 4px 0 8px 14px; }
   .dash-detail table td { font-size: 12px; vertical-align: top; }
   .dash-detail .memo { color: var(--muted); font-size: 11px; }
@@ -2097,7 +2114,7 @@ function dashBudgetRow(label, used, budget, opts) {
   return '<div class="dash-row ringed' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
     ringHtml(iconName, used, budget) +
     '<div class="nm"><div class="n1">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</div>' +
-    '<div class="n2 num">' + (hasBudget ? fmtYen(used) + ' / ' + fmtYen(budget) : (used > 0 ? '予算なし' : '')) + (opts.note ? ' ' + opts.note : '') + '</div></div>' +
+    '<div class="n2 num">' + (hasBudget ? fmtYen(used) + ' / ' + fmtYen(budget) : (used > 0 ? (opts.noBudgetText || '予算なし') : '')) + (opts.note ? ' ' + opts.note : '') + '</div></div>' +
     '<div class="rm num">' + right + '</div></div>';
 }
 
@@ -2170,42 +2187,65 @@ function renderDashboard() {
   function plainRow(label, amount, bold) {
     return '<div class="dash-row" style="cursor:default;"><div class="top"><span class="name"' + (bold ? '' : ' style="font-weight:400; color:var(--muted);"') + '>' + label + '</span><span class="amt">' + fmtYen(amount) + '</span></div></div>';
   }
-  var budgetHtml = plainRow('支出全体', t.totalSpend, true) +
-    dashBudgetRow('生活費', t.budgetSpend, totalBudget, { attrs: ' style="cursor:default;"' });
-  if (t.fundTotal > 0) {
-    budgetHtml += plainRow('積立から払った分(' + escapeHtml(Object.keys(t.fundByPa).map(function(id) { return fundPaName(a, id); }).join('、')) + ')', t.fundTotal);
-  }
-  if (t.otherSpend > 0) budgetHtml += plainRow('お米・まとめ払い', t.otherSpend);
+  // 上から: 支出全体(= 生活費 + 積立から + お米・まとめ払い)→ 生活費の見出し → その内訳(親カテゴリ)→ 生活費に含めないもの
+  var lifeRem = totalBudget - t.budgetSpend, lifePct = totalBudget > 0 ? Math.min(100, Math.round(t.budgetSpend / totalBudget * 100)) : 0;
+  var sumParts = ['生活費 ' + fmtYen(t.budgetSpend)];
+  if (t.fundTotal > 0) sumParts.push('積立から ' + fmtYen(t.fundTotal));
+  if (t.otherSpend > 0) sumParts.push('お米・まとめ払い ' + fmtYen(t.otherSpend));
+  var headHtml = '<div class="dash-total"><div class="l"><b>支出全体</b><span class="num">' + sumParts.join(' + ') + '</span></div><div class="v num">' + fmtYen(t.totalSpend) + '</div></div>' +
+    '<div class="dash-life"><div class="top"><span class="t">生活費</span><span class="r num"><small>残り</small><b' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(lifeRem) + '</b></span></div>' +
+    '<div class="hb"><i style="width:' + lifePct + '%; background:' + pctColor(totalBudget > 0 ? t.budgetSpend / totalBudget * 100 : 0) + ';"></i></div>' +
+    '<div class="sub num"><span>使用 ' + fmtYen(t.budgetSpend) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div></div>';
+  var lifeHtml = '', otherHtml = '';
   a.categories.forEach(function(cat) {
     if (cat.name === PERSONAL_PARENT) return; // 個人の買い物は予算の一覧に出さない
+    var h = '';
+    // 生活費に入る親 = 毎月の予算があるか、生活費としての支払いがあるもの。それ以外(積立から払う・まとめ払い・予算なし)は下の欄へ
+    var inLife = parentBudget(cat) > 0 || (t.catTotals[cat.name] || 0) > 0;
+    var put = function() { if (inLife) lifeHtml += h; else otherHtml += h; };
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
       // 親の行を押すと、下のカテゴリが開く。予算を超えたカテゴリがある親は、最初から開いておく(PCと同じ)
       var anyOver = cat.children.some(function(c) { return !isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId)) && (c.budget || 0) > 0 && (t.leafTotals[c.name] || 0) > c.budget; });
       var pOpen = DASH.openParents[cat.name] === undefined ? anyOver : DASH.openParents[cat.name];
-      budgetHtml += dashBudgetRow(cat.name, t.catTotals[cat.name] || 0, parentBudget(cat), {
-        caret: pOpen ? '▲' : '▼',
+      // 生活費に含めない親は、積立から払った額があれば、それを出す
+      var pUsed = t.catTotals[cat.name] || 0, pText = '';
+      if (!inLife) {
+        var pf = 0;
+        cat.children.forEach(function(c) { var b = t.fundByLeaf[c.name]; if (b) Object.keys(b).forEach(function(id) { pf += b[id]; }); });
+        if (pf > 0) { pUsed = pf; pText = '積立から払った分'; }
+      }
+      h += dashBudgetRow(cat.name, pUsed, parentBudget(cat), {
+        caret: pOpen ? '▲' : '▼', noBudgetText: pText,
         attrs: ' data-parent="' + escapeHtml(cat.name) + '" data-open="' + pOpen + '"'
       });
-      if (!pOpen) return;
+      if (!pOpen) { put(); return; }
       cat.children.forEach(function(child) {
         var key = 'leaf:' + child.name;
         var rowOpts = { child: true, caret: DASH.expanded[key] ? '▲' : '▼', attrs: ' data-key="' + escapeHtml(key) + '"' };
-        budgetHtml += isCycleCat(child) ? dashCycleRow(a, child, month, rowOpts)
+        h += isCycleCat(child) ? dashCycleRow(a, child, month, rowOpts)
           : dashBudgetRow(child.name, t.leafTotals[child.name] || 0, child.budget || 0, rowOpts);
-        budgetHtml += fundLineHtml(t.fundByLeaf[child.name]);
-        if (DASH.expanded[key]) budgetHtml += dashDetailHtml(a, month, key);
-        budgetHtml += dashRiceRowHtml(a, child, month);
+        h += fundLineHtml(t.fundByLeaf[child.name]);
+        if (DASH.expanded[key]) h += dashDetailHtml(a, month, key);
+        h += dashRiceRowHtml(a, child, month);
       });
     } else {
       var k = 'leaf:' + cat.name;
       var catOpts = { caret: DASH.expanded[k] ? '▲' : '▼', attrs: ' data-key="' + escapeHtml(k) + '"' };
-      budgetHtml += isCycleCat(cat) ? dashCycleRow(a, cat, month, catOpts)
-        : dashBudgetRow(cat.name, t.catTotals[cat.name] || 0, parentBudget(cat), catOpts);
-      budgetHtml += fundLineHtml(t.fundByLeaf[cat.name]);
-      if (DASH.expanded[k]) budgetHtml += dashDetailHtml(a, month, k);
+      var sUsed = t.catTotals[cat.name] || 0, sf = 0;
+      if (!inLife && t.fundByLeaf[cat.name]) Object.keys(t.fundByLeaf[cat.name]).forEach(function(id) { sf += t.fundByLeaf[cat.name][id]; });
+      if (sf > 0) { sUsed = sf; catOpts.noBudgetText = '積立から払った分'; }
+      h += isCycleCat(cat) ? dashCycleRow(a, cat, month, catOpts)
+        : dashBudgetRow(cat.name, sUsed, parentBudget(cat), catOpts);
+      h += fundLineHtml(t.fundByLeaf[cat.name]);
+      if (DASH.expanded[k]) h += dashDetailHtml(a, month, k);
     }
+    put();
   });
+
+  var budgetHtml = headHtml +
+    (lifeHtml ? '<div class="dash-sect">生活費の内訳</div><div class="dash-in">' + lifeHtml + '</div>' : '') +
+    (otherHtml ? '<div class="dash-sect">生活費に含めないもの<small>積立から払う・まとめ払い・予算なし</small></div><div class="dash-in">' + otherHtml + '</div>' : '');
 
   var incomeCats = Object.keys(t.incomeTotals).sort(function(x, y) { return t.incomeTotals[y] - t.incomeTotals[x]; });
   var incomeHtml = incomeCats.length === 0 ? '<div class="empty-note">この月の入金はありません</div>' :
@@ -2327,8 +2367,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-9';
+var APP_VERSION = '2026-12-01-10';
 var CHANGELOG = [
+  { version: '2026-12-01-10', title: '資産の画面で、生活費に何が含まれるか分かるようにしました', items: [
+    '一番上に「支出全体」と、その内訳(生活費 + 積立から + お米・まとめ払い)を出します',
+    '「生活費」の下に「生活費の内訳」として、食費・自動車などを一段下げて並べました',
+    '積立から払うものなど、生活費に入らないカテゴリは、下の「生活費に含めないもの」に分けました'
+  ] },
   { version: '2026-12-01-9', title: '資産の画面の予算を、PCと同じ見た目にしました', items: [
     '予算の行を、輪のアイコン(輪が予算を使った割合)と「残り」の形にしました',
     '親カテゴリ(食費・おでかけなど)を押すと、中のカテゴリが開きます。予算を超えたカテゴリがある親は、最初から開いています'
