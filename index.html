@@ -268,6 +268,18 @@
   .dash-row .top .amt { color: var(--muted); white-space: nowrap; }
   .dash-row .sub { font-size: 11px; color: var(--muted); margin-top: 3px; text-align: right; }
   .dash-row .caret { color: var(--muted); font-size: 10px; margin-left: 4px; }
+  /* 資産の画面の予算の行: PCのホームと同じ、輪のアイコンの形 */
+  .dash-row.ringed { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; }
+  .dash-row.ringed .n1 { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
+  .dash-row.ringed .n2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
+  .dash-row.ringed .rm { text-align: right; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .dash-row.ringed .rm small.lb { font-size: 11px; font-weight: 400; color: var(--muted); margin-right: 6px; }
+  .dash-row.ringed.child { grid-template-columns: 40px minmax(0, 1fr) auto; padding-left: 14px; }
+  .dash-row.ringed.child .ring { transform: scale(.8); transform-origin: left center; }
+  .dash-row.ringed.child .n1 { font-size: 14px; font-weight: 500; }
+  .dash-row.ringed.child .rm { font-size: 15px; }
+  .dash-sub { display: flex; justify-content: space-between; gap: 12px; padding: 2px 0 8px 66px; font-size: 11.5px; color: var(--muted); border-bottom: 1px solid var(--border); }
+  .dash-sub b { font-weight: 600; white-space: nowrap; }
   .dash-detail { padding: 4px 0 8px 14px; }
   .dash-detail table td { font-size: 12px; vertical-align: top; }
   .dash-detail .memo { color: var(--muted); font-size: 11px; }
@@ -1087,7 +1099,11 @@ var CAT_STYLES = {
   'スーパー': ['cart', '#7C92FF'], '外食': ['fork', '#FB923C'], '日用品': ['box', '#34D399'], '娯楽': ['ticket', '#F472B6'],
   'ガソリン': ['fuel', '#EAB308'], 'ETC/高速': ['road', '#38BDF8'], 'コインパーキング': ['park', '#A78BFA'], '洗車': ['drop', '#22D3EE'],
   '医療': ['cross', '#F87171'], '医療(定期)': ['cross', '#FB7185'], '旅行': ['plane', '#38BDF8'], 'お祝い': ['gift', '#F472B6'],
-  '特別支出': ['star', '#FBBF24'], '車検・整備': ['car', '#EAB308'], '自動車税': ['doc', '#A78BFA'], '趣味': ['ticket', '#F472B6']
+  '特別支出': ['star', '#FBBF24'], '車検・整備': ['car', '#EAB308'], '自動車税': ['doc', '#A78BFA'], '趣味': ['ticket', '#F472B6'],
+  // 資産の画面の親カテゴリなど
+  '食費': ['cart', '#7C92FF'], '自動車': ['car', '#38BDF8'], 'おでかけ': ['ticket', '#F472B6'], 'ライフライン': ['drop', '#FBBF24'],
+  '年会費': ['doc', '#A78BFA'], 'お小遣い': ['cash', '#F472B6'], '特別費': ['gift', '#F472B6'], '通信': ['phone', '#22D3EE'],
+  'その他': ['dot', '#94A3B8'], '生活費': ['home', '#7C92FF'], '月極駐車場': ['park', '#A78BFA'], '自動車ローン': ['card', '#38BDF8']
 };
 var CAT_PALETTE = ['#7C92FF', '#34D399', '#FB923C', '#F472B6', '#38BDF8', '#A78BFA', '#EAB308', '#22D3EE'];
 function catStyle(name) {
@@ -1740,7 +1756,7 @@ async function onSubmit(ev) {
 var ASSET_FILE_NAME = IS_PERSONAL ? '個人_資産データ.json' : '資産データ.json';
 var TRANSFER_CATEGORY = '振替';
 var VIEW = 'input';
-var DASH = { asset: null, savedAt: null, month: null, expanded: {} };
+var DASH = { asset: null, savedAt: null, month: null, expanded: {}, openParents: {} };
 
 function switchView(view) {
   VIEW = view;
@@ -2044,9 +2060,8 @@ function dashRicePool(a, leaf, month) {
 function dashRiceRowHtml(a, leaf, month) {
   var rp = dashRicePool(a, leaf, month);
   if (!rp) return '';
-  return '<div class="dash-row child" style="cursor:default;"><div class="top"><span class="name">└ お米枠</span>' +
-    '<span class="amt">残り <span style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rp.remaining) + '</span></span></div>' +
-    '<div class="sub">繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月 ' + fmtYen(leaf.riceBudget) + ' − 使用 ' + fmtYen(rp.spentMonth) + '</div></div>';
+  return '<div class="dash-sub"><span>お米枠(繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月 ' + fmtYen(leaf.riceBudget) + ' − 使用 ' + fmtYen(rp.spentMonth) + ')</span>' +
+    '<b class="num" style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--navy)') + ';">残り ' + fmtYen(rp.remaining) + '</b></div>';
 }
 
 // 予算バーをタップしたときの明細(PCアプリと同じく、振替・計算対象外もそのまま表示する)
@@ -2072,20 +2087,18 @@ function dashDetailHtml(a, month, key) {
   return '<div class="dash-detail"><table><tbody>' + rows + '</tbody></table></div>';
 }
 
+// 資産の画面の予算の行(PCアプリのホームと同じ形): 輪のアイコン(輪 = 予算を使った割合)、名前、使用 / 予算、右に残り
 function dashBudgetRow(label, used, budget, opts) {
-  var hasBudget = budget > 0;
-  var pct = hasBudget ? Math.min(100, Math.round((used / budget) * 100)) : (used > 0 ? 100 : 0);
-  var barClass = !hasBudget ? 'none' : (used > budget ? 'bad' : '');
-  var rem = budget - used;
-  var sub = hasBudget
-    ? '残り <span style="font-weight:700; color:' + (rem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(rem) + '</span>'
-    : (used > 0 ? '予算未設定' : '');
-  return '<div class="dash-row' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
-    '<div class="top"><span class="name">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</span>' +
-    '<span class="amt">' + (hasBudget ? fmtYen(used) + ' / ' + fmtYen(budget) : fmtYen(used)) + '</span></div>' +
-    '<div class="bar-outer"><div class="bar-inner ' + barClass + '" style="width:' + pct + '%"></div></div>' +
-    (sub ? '<div class="sub">' + sub + '</div>' : '') +
-    '</div>';
+  var hasBudget = budget > 0, rem = budget - used;
+  var iconName = opts.iconName || label;
+  var right = hasBudget
+    ? '<small class="lb">残り</small><span class="av" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span>'
+    : '<span class="av" style="color:var(--muted);">' + (used > 0 ? fmtYen(used) : '—') + '</span>';
+  return '<div class="dash-row ringed' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
+    ringHtml(iconName, used, budget) +
+    '<div class="nm"><div class="n1">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</div>' +
+    '<div class="n2 num">' + (hasBudget ? fmtYen(used) + ' / ' + fmtYen(budget) : (used > 0 ? '予算なし' : '')) + (opts.note ? ' ' + opts.note : '') + '</div></div>' +
+    '<div class="rm num">' + right + '</div></div>';
 }
 
 function netWorthChartSvg(a, months) {
@@ -2149,7 +2162,7 @@ function renderDashboard() {
   function fundLineHtml(byPa) {
     if (!byPa) return '';
     return Object.keys(byPa).map(function(id) {
-      return '<div class="dash-row child" style="cursor:default; border-bottom:0; padding-top:0;"><div class="top"><span class="name" style="color:var(--muted);">└ ' + escapeHtml(fundPaName(a, id)) + 'から払う分</span><span class="amt">' + fmtYen(byPa[id]) + '</span></div></div>';
+      return '<div class="dash-sub"><span>' + escapeHtml(fundPaName(a, id)) + 'から払う分</span><b class="num">' + fmtYen(byPa[id]) + '</b></div>';
     }).join('');
   }
   // 「支出全体」は、その月に実際に払った額(積立から払った分、お米・まとめ払いも含む)。上の「支出」と同じ数字。
@@ -2167,12 +2180,14 @@ function renderDashboard() {
     if (cat.name === PERSONAL_PARENT) return; // 個人の買い物は予算の一覧に出さない
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
-      var keys = cat.children.map(function(c) { return 'leaf:' + c.name; });
-      var allOpen = keys.every(function(k) { return DASH.expanded[k]; });
+      // 親の行を押すと、下のカテゴリが開く。予算を超えたカテゴリがある親は、最初から開いておく(PCと同じ)
+      var anyOver = cat.children.some(function(c) { return !isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId)) && (c.budget || 0) > 0 && (t.leafTotals[c.name] || 0) > c.budget; });
+      var pOpen = DASH.openParents[cat.name] === undefined ? anyOver : DASH.openParents[cat.name];
       budgetHtml += dashBudgetRow(cat.name, t.catTotals[cat.name] || 0, parentBudget(cat), {
-        caret: allOpen ? '▲' : '▼',
-        attrs: ' data-parent-keys="' + escapeHtml(keys.join('|')) + '" data-all-open="' + allOpen + '"'
+        caret: pOpen ? '▲' : '▼',
+        attrs: ' data-parent="' + escapeHtml(cat.name) + '" data-open="' + pOpen + '"'
       });
+      if (!pOpen) return;
       cat.children.forEach(function(child) {
         var key = 'leaf:' + child.name;
         var rowOpts = { child: true, caret: DASH.expanded[key] ? '▲' : '▼', attrs: ' data-key="' + escapeHtml(key) + '"' };
@@ -2280,16 +2295,17 @@ function renderDashboard() {
     row.addEventListener('click', function() {
       var key = row.dataset.key;
       if (DASH.expanded[key]) delete DASH.expanded[key]; else DASH.expanded[key] = true;
+      var y = window.scrollY;
       renderDashboard();
+      window.scrollTo(0, y);
     });
   });
-  document.querySelectorAll('#app [data-parent-keys]').forEach(function(row) {
+  document.querySelectorAll('#app [data-parent]').forEach(function(row) {
     row.addEventListener('click', function() {
-      var open = row.dataset.allOpen === 'true';
-      row.dataset.parentKeys.split('|').forEach(function(k) {
-        if (open) delete DASH.expanded[k]; else DASH.expanded[k] = true;
-      });
+      DASH.openParents[row.dataset.parent] = row.dataset.open !== 'true';
+      var y = window.scrollY;
       renderDashboard();
+      window.scrollTo(0, y);
     });
   });
 }
@@ -2311,8 +2327,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-8';
+var APP_VERSION = '2026-12-01-9';
 var CHANGELOG = [
+  { version: '2026-12-01-9', title: '資産の画面の予算を、PCと同じ見た目にしました', items: [
+    '予算の行を、輪のアイコン(輪が予算を使った割合)と「残り」の形にしました',
+    '親カテゴリ(食費・おでかけなど)を押すと、中のカテゴリが開きます。予算を超えたカテゴリがある親は、最初から開いています'
+  ] },
   { version: '2026-12-01-8', title: '下のタブと、スーパーの表示を直しました', items: [
     '下のタブを、画面の下の端に付けました',
     '「今週の残り」と「お米の残り」は、上の枠から、スーパーの行のすぐ下に移しました'
