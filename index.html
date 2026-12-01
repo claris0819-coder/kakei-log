@@ -2009,11 +2009,13 @@ function cardDueForMonth(a, account, month) {
 
 // 積立・生活防衛資金から払う扱いの支出(PC版と同じ判定)。カテゴリの fundPaId、取引ごとの上書き t.fundPaId
 function fundPaName(a, id) {
+  if (id === 'bonus') return '賞与'; // PCで取引ごとに「賞与から」を選んだもの(生活費に数えない)
   var pa = (a.purposeAccounts || []).filter(function(p) { return p.id === id; })[0];
   return pa ? pa.name : '';
 }
 function txFundPaId(a, t) {
   if (t.category === TRANSFER_CATEGORY || t.fundPaId === 'monthly') return '';
+  if (t.fundPaId === 'bonus') return 'bonus';
   if (t.fundPaId && fundPaName(a, t.fundPaId)) return t.fundPaId;
   var c = t.category ? findLeafObj(a, t.category) : null;
   return c && c.fundPaId && fundPaName(a, c.fundPaId) ? c.fundPaId : '';
@@ -2367,8 +2369,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-11';
+var APP_VERSION = '2026-12-01-12';
 var CHANGELOG = [
+  { version: '2026-12-01-12', title: '賞与で払った支出を生活費に数えないようにしました', items: [
+    'PCで出どころを「賞与から」にした支出は、資産の画面で生活費から外し、「賞与から払う分」として出します'
+  ] },
   { version: '2026-12-01-11', title: 'アプリのアイコンを新しくしました', items: [
     '紺の地に、青からミントへ色が変わる「K」の形です(横に寝かせた ¥ にも見えます)',
     'ホーム画面のアイコンは自動では変わりません。変えるには、いまのアイコンを消して、Safariの共有から「ホーム画面に追加」をやり直してください'
