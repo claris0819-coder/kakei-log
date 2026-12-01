@@ -36,7 +36,7 @@
   .num { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   svg.i { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
   button { font-family: inherit; color: inherit; }
-  main { max-width: 480px; margin: 0 auto; padding-bottom: calc(118px + env(safe-area-inset-bottom)); min-height: 100vh; }
+  main { max-width: 480px; margin: 0 auto; padding-bottom: calc(92px + env(safe-area-inset-bottom)); min-height: 100vh; }
   .pad { padding: 0 16px; }
 
   /* 上の青い見出し */
@@ -93,8 +93,12 @@
   .ring .cic { position: absolute; inset: 6px; }
   .brow .nm { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
   .bgroup { display: flex; justify-content: space-between; align-items: baseline; padding: 14px 0 4px; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .08em; }
-  .list > .bgroup:first-child { padding-top: 4px; }
+  .list > .bgroup:first-child { padding-top: 12px; }
   .brow.child { padding-left: 12px; }
+  .brow.has-sub { border-bottom: 0; padding-bottom: 2px; }
+  .bsub { display: flex; flex-wrap: wrap; gap: 4px 16px; padding: 0 0 10px 72px; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); cursor: pointer; }
+  .bsub b { font-weight: 600; color: var(--navy); margin-left: 4px; }
+  .list.lift { position: relative; z-index: 2; margin-top: -44px; }
   .bgroup .num { font-weight: 500; letter-spacing: 0; }
   .brow .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
   .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
@@ -129,12 +133,13 @@
   .empty-note { font-size: 13px; color: var(--muted); padding: 14px 0; text-align: center; }
 
   /* 下のタブ */
-  .tabbar { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(14px + env(safe-area-inset-bottom)); height: 68px;
-    background: var(--white); border-radius: 22px; display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 30; box-shadow: var(--shadow); }
+  /* 下のタブは、画面の下の端にぴったり付ける(ホームバーの分は内側の余白にする) */
+  .tabbar { position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
+    background: var(--white); border-radius: 0; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 30; box-shadow: 0 -6px 18px rgba(0,0,0,.08); }
   .tabbar[hidden] { display: none; }
   .tabbar button { background: none; border: 0; height: 100%; display: grid; place-items: center; color: var(--muted); padding: 0; }
   .tabbar button.active { color: var(--tab-on); }
-  .tabbar button.add { justify-self: center; width: 62px; height: 62px; border-radius: 20px; background: var(--blue); color: #fff; box-shadow: 0 8px 22px rgba(61,90,254,.5); }
+  .tabbar button.add { justify-self: center; width: 54px; height: 54px; border-radius: 18px; background: var(--blue); color: #fff; box-shadow: 0 8px 22px rgba(61,90,254,.5); }
 
   /* 下から出てくる入力の画面 */
   .sheet-wrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
@@ -221,13 +226,13 @@
   .update-bar { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; z-index: 35; display: flex; align-items: center; gap: 10px;
     background: var(--blue); color: #fff; padding: 10px 14px; font-size: 13px; font-weight: 600; border-radius: 16px; box-shadow: var(--shadow); }
   #updateBar { top: calc(8px + env(safe-area-inset-top)); }
-  #syncBar { bottom: calc(92px + env(safe-area-inset-bottom)); }
+  #syncBar { bottom: calc(76px + env(safe-area-inset-bottom)); }
   .update-bar[hidden] { display: none; }
   .update-bar span { flex: 1; }
   .update-bar.warn { background: #B45309; }
   .update-bar.warn button { color: #B45309; }
   .update-bar button { background: #fff; color: var(--blue); border: none; border-radius: 10px; padding: 6px 12px; font-weight: 600; font-size: 13px; white-space: nowrap; }
-  .toast { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(92px + env(safe-area-inset-bottom)); z-index: 36;
+  .toast { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(76px + env(safe-area-inset-bottom)); z-index: 36;
     background: var(--navy); color: var(--bg); border-radius: 16px; padding: 12px 16px; font-size: 13px; font-weight: 600; line-height: 1.6; box-shadow: var(--shadow); }
   .toast[hidden] { display: none; }
   .whats-new { position: fixed; inset: 0; z-index: 50; background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 20px; }
@@ -1238,17 +1243,8 @@ function renderHome() {
   var isCurrentMonth = SELECTED_MONTH === localMonthKey(new Date());
   var pending = pendingFundEntries();
 
-  // 今週の残り・お米枠・振替(あるものだけ出す)
+  // 上の枠に出すのは、振替のお知らせだけ(今週の残り・お米の残りは、そのカテゴリの行の下に出す)
   var quick = [];
-  var weeklyCat = budgetCats.filter(function(c) { return c.weeklyBudget > 0; })[0];
-  if (weeklyCat && isCurrentMonth) {
-    var w = weeklyStatus(weeklyCat, log, mondayOf(new Date()));
-    var wRem = weeklyCat.weeklyBudget - w.spent;
-    quick.push('<div>' + tintIcon('week', '#7C92FF', 18, 'qi') + '<span><div class="v num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</div><div class="l">今週の残り</div></span></div>');
-  }
-  var riceCat = budgetCats.filter(function(c) { return c.riceBudget > 0; })[0];
-  var rp = riceCat ? ricePool(riceCat, log, SELECTED_MONTH) : null;
-  if (rp) quick.push('<div>' + tintIcon('rice', '#34D399', 18, 'qi') + '<span><div class="v num"' + (rp.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(rp.remaining) + '</div><div class="l">お米の残り</div></span></div>');
   if (pending.length) quick.push('<button type="button" id="quickNotice">' + tintIcon('swap', '#FBBF24', 18, 'qi') + '<span><div class="v num" style="color:var(--warn)">' + pending.length + '</div><div class="l">振替</div></span></button>');
 
   var groupMembers = {};
@@ -1270,6 +1266,15 @@ function renderHome() {
     var html = head + '<div class="brow child" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
       '<div class="nm">' + escapeHtml(c.name) + '</div>' +
       '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + '<small class="lb">残り</small><span class="av">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span></div></div>';
+    // 週の予算・お米枠のあるカテゴリ(スーパー)は、行のすぐ下に、今週の残りとお米の残りを出す
+    var subs = [];
+    if (c.weeklyBudget > 0 && isCurrentMonth) {
+      var wRem = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
+      subs.push('<span>今週の残り <b class="num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</b></span>');
+    }
+    var subRice = ricePool(c, log, SELECTED_MONTH);
+    if (subRice) subs.push('<span>お米の残り <b class="num"' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(subRice.remaining) + '</b></span>');
+    if (subs.length) html = html.replace('class="brow child"', 'class="brow child has-sub"') + '<div class="bsub" data-cat="' + escapeHtml(c.name) + '">' + subs.join('') + '</div>';
     if (!HOME_OPEN[c.name]) return html;
     var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
     var members = c.parent ? groupMembers[c.parent] : null;
@@ -1312,7 +1317,7 @@ function renderHome() {
         : '<div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0))) +
     '</div>' +
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
-    (rows ? '<div class="list">' + rows + '</div>'
+    (rows ? '<div class="list' + (quick.length ? '' : ' lift') + '">' + rows + '</div>'
       : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
     (otherRows ? '<div class="section-label"><span>予算のないカテゴリ(使用金額)</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
 
@@ -1325,7 +1330,7 @@ function renderHome() {
   document.getElementById('bellBtn').addEventListener('click', openNotice);
   var qn = document.getElementById('quickNotice');
   if (qn) qn.addEventListener('click', openNotice);
-  document.querySelectorAll('#app .brow[data-cat]').forEach(function(row) {
+  document.querySelectorAll('#app .brow[data-cat], #app .bsub[data-cat]').forEach(function(row) {
     row.addEventListener('click', function() {
       var n = row.dataset.cat;
       if (HOME_OPEN[n]) delete HOME_OPEN[n]; else HOME_OPEN[n] = true;
@@ -2306,8 +2311,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-7';
+var APP_VERSION = '2026-12-01-8';
 var CHANGELOG = [
+  { version: '2026-12-01-8', title: '下のタブと、スーパーの表示を直しました', items: [
+    '下のタブを、画面の下の端に付けました',
+    '「今週の残り」と「お米の残り」は、上の枠から、スーパーの行のすぐ下に移しました'
+  ] },
   { version: '2026-12-01-7', title: '入力のカテゴリの並びを直しました', items: [
     '支払いを記録するとき、「医療」と「医療(定期)」が隣に並びます',
     'ホームの「積立から払う」の欄は、なくしました(積立から払った月は、今までどおり「予算のないカテゴリ」に出ます)',
