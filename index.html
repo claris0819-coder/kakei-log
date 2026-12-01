@@ -1024,9 +1024,15 @@ function fundOf(category) {
   var f = STATE.config && STATE.config.funds;
   return (f && f[category]) || '';
 }
+// PCが明細で積立からの振替を見つけて振替済みにした記録(資産データ.json の fundMovedLogIds = { 記録のid: 入金の明細のid })
+function fundMovedByPc(e) {
+  var m = DASH.asset && DASH.asset.fundMovedLogIds;
+  return !!(m && m[e.id]);
+}
+function isFundMoved(e) { return !!e.fundMovedAt || fundMovedByPc(e); }
 function pendingFundEntries() {
   var start = (STATE.config && STATE.config.fundNoticeStart) || '2026-11-01';
-  return STATE.log.filter(function(e) { return fundOf(e.category) && !e.fundMovedAt && e.date >= start; });
+  return STATE.log.filter(function(e) { return fundOf(e.category) && !isFundMoved(e) && e.date >= start; });
 }
 function pendingByFund() {
   var byFund = {};
@@ -1406,7 +1412,7 @@ function renderHistory() {
         sub.push('<span style="display:inline-flex;" title="' + escapeHtml(e.paymentMethod) + '">' + icon(String(e.paymentMethod).indexOf('現金') !== -1 ? 'cash' : 'card', 13) + '</span>');
         if (e.riceAmount) sub.push('<span>お米 ' + fmtYen(e.riceAmount) + '</span>');
         if (weeklyNames[e.category]) sub.push('<span style="color:var(--tab-on);">' + escapeHtml(weekRangeShort(budgetWeekMonday(e))) + '分</span>');
-        if (fund) sub.push('<span class="tag' + (e.fundMovedAt ? ' done' : '') + '">' + icon('swap', 11, 2.2) + escapeHtml(fund) + (e.fundMovedAt ? '・済' : '') + '</span>');
+        if (fund) sub.push('<span class="tag' + (isFundMoved(e) ? ' done' : '') + '">' + icon('swap', 11, 2.2) + escapeHtml(fund) + (isFundMoved(e) ? '・済' : '') + '</span>');
         return '<div class="lrow tap" data-edit="' + escapeHtml(e.id) + '">' + catIcon(e.category, 18) +
           '<div><div class="t1">' + escapeHtml(e.memo || e.category) + '</div><div class="t2">' + sub.join('') + '</div></div>' +
           '<div class="am num">' + fmtYen(e.amount) + '</div></div>';
@@ -2369,8 +2375,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-12';
+var APP_VERSION = '2026-12-01-13';
 var CHANGELOG = [
+  { version: '2026-12-01-13', title: '振替のお知らせが自動で消えるようになりました', items: [
+    '積立から代表口座への振替が銀行の明細に出ると、PCで明細を取り込んだときに、同じ額のお知らせを自動で消します',
+    '今までどおり「振り替えた」を押して消すこともできます'
+  ] },
   { version: '2026-12-01-12', title: '賞与で払った支出を生活費に数えないようにしました', items: [
     'PCで出どころを「賞与から」にした支出は、資産の画面で生活費から外し、「賞与から払う分」として出します'
   ] },
