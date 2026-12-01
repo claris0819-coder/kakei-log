@@ -146,9 +146,18 @@
   /* 下から出てくる入力の画面 */
   .sheet-wrap { position: fixed; inset: 0; z-index: 40; display: flex; align-items: flex-end; justify-content: center; }
   .sheet-wrap[hidden] { display: none; }
-  .sheet-dim { position: absolute; inset: 0; background: var(--dim); }
+  /* 開くときは、紙を画面の下の外に置いた形で一度描いてから、.in を付けて下からすっと上げる。閉じるときは .in を外して
+     同じ速さで下へ戻してから隠す(しおりと同じ動き。描くのと同時に動かすと、iPhoneでは出だしのコマが飛んで「ぱっ」と出て見える) */
+  .sheet-dim { position: absolute; inset: 0; background: var(--dim); opacity: 0; transition: opacity .6s ease-out; }
   .sheet { position: relative; width: 100%; max-width: 480px; max-height: 94vh; overflow-y: auto; background: var(--white); border-radius: 30px 30px 0 0;
-    padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch; }
+    padding: 10px 18px calc(22px + env(safe-area-inset-bottom)); -webkit-overflow-scrolling: touch;
+    transform: translateY(100%); transition: transform .6s cubic-bezier(0.25, 0.8, 0.25, 1); }
+  .sheet-wrap.in .sheet-dim { opacity: 1; }
+  .sheet-wrap.in .sheet { transform: none; }
+  .sheet-wrap.closing { pointer-events: none; }
+  /* 支払いの記録は、画面の上近くまで広げる */
+  .sheet.tall { height: calc(100dvh - env(safe-area-inset-top) - 12px); max-height: none; }
+  @media (prefers-reduced-motion: reduce) { .sheet, .sheet-dim { transition: none; } }
   .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--track); margin: 0 auto 10px; }
   .sheet-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; color: var(--muted); font-weight: 600; min-height: 32px; }
   .sheet-head button { border: 0; background: var(--gray-soft); color: var(--muted); width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; padding: 0; }
@@ -157,8 +166,8 @@
   .amt-box .amt-input { grid-column: 2; }
   input.amt-input { width: 7ch; min-width: 3ch; max-width: 100%; border: 0; background: transparent; color: var(--navy); font-size: 54px; font-weight: 600; text-align: center; padding: 0; caret-color: var(--blue); outline: none; }
   input.amt-input::placeholder { color: var(--track); }
-  .chips { display: flex; gap: 8px; overflow-x: auto; margin: 14px -18px 0; padding: 2px 18px; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
-  .chips::-webkit-scrollbar { display: none; }
+  /* カテゴリは折り返して何行かに並べる(横に流さず、全部が見えて選びやすいように) */
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0 0; }
   .chip { flex: none; display: flex; align-items: center; gap: 7px; padding: 8px 14px 8px 9px; border-radius: 999px; background: var(--gray-soft); font-size: 14px; font-weight: 600; border: 1.5px solid transparent; }
   .chip .cic { width: 26px; height: 26px; }
   .chip.on { background: var(--blue-soft); border-color: var(--blue); }
@@ -447,7 +456,7 @@ function logout() {
 
 function showLogin(message) {
   document.getElementById('tabs').hidden = true;
-  if (document.getElementById('sheetWrap')) { document.getElementById('sheetWrap').hidden = true; document.body.classList.remove('sheet-open'); }
+  if (document.getElementById('sheetWrap')) { document.getElementById('sheetWrap').hidden = true; document.getElementById('sheetWrap').classList.remove('in', 'closing'); document.body.classList.remove('sheet-open'); }
   document.getElementById('app').innerHTML =
     '<div class="card login-box">' +
       '<p>' + escapeHtml(message || '') + (message ? '<br>' : '') +
@@ -1190,19 +1199,44 @@ document.getElementById('toast').addEventListener('click', function() { this.hid
 
 // 下から出てくる画面(入力・振替のお知らせ)
 var SHEET = null; // 'input' | 'notice' | null
+var SHEET_MS = 600; // 上がる・下がる動きの長さ(CSSの .6s と同じ)
+var sheetCloseTimer = null;
+function sheetQuiet() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 function openSheet(kind, html) {
+  var wrap = document.getElementById('sheetWrap'), sheet = document.getElementById('sheet');
+  var alreadyOpen = !wrap.hidden && wrap.classList.contains('in') && !wrap.classList.contains('closing');
+  clearTimeout(sheetCloseTimer);
   SHEET = kind;
-  document.getElementById('sheet').innerHTML = html;
-  document.getElementById('sheetWrap').hidden = false;
+  sheet.innerHTML = html;
+  sheet.classList.toggle('tall', kind === 'input');
+  sheet.scrollTop = 0;
   document.body.classList.add('sheet-open');
-  document.getElementById('sheet').scrollTop = 0;
+  wrap.classList.remove('closing');
+  if (alreadyOpen) return; // 開いたまま中身だけ替える(記録のあとの振替のお知らせなど)
+  // 下の外に置いた形で一度描いてから、次のコマで動かし始める
+  wrap.classList.remove('in');
+  wrap.hidden = false;
+  void sheet.offsetHeight;
+  var go = function() { if (SHEET && !wrap.classList.contains('closing')) wrap.classList.add('in'); };
+  requestAnimationFrame(function() { requestAnimationFrame(go); });
+  setTimeout(go, 300); // 画面が裏にあって描画が止まっているときの保険
 }
 function closeSheet() {
+  var wrap = document.getElementById('sheetWrap');
   SHEET = null;
   EDITING_ID = null;
-  document.getElementById('sheetWrap').hidden = true;
-  document.getElementById('sheet').innerHTML = '';
+  if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
   document.body.classList.remove('sheet-open');
+  if (wrap.hidden) return;
+  wrap.classList.add('closing');
+  wrap.classList.remove('in');
+  clearTimeout(sheetCloseTimer);
+  sheetCloseTimer = setTimeout(function() {
+    if (SHEET) return; // 閉じる途中で別の画面が開いた
+    wrap.hidden = true;
+    wrap.classList.remove('closing');
+    document.getElementById('sheet').innerHTML = '';
+  }, sheetQuiet() ? 0 : SHEET_MS);
 }
 document.getElementById('sheetDim').addEventListener('click', closeSheet);
 
@@ -1735,13 +1769,13 @@ function openInput(editId) {
     return document.getElementById('weekBox').style.display !== 'none' ? weekChoice : null;
   };
   syncAll();
-  var chipOn = document.querySelector('#catChips .chip.on');
-  if (chipOn && chipOn.scrollIntoView) chipOn.scrollIntoView({ block: 'nearest', inline: 'center' });
+  // カテゴリは折り返して全部見えるので、選んだものまで動かす必要はない
 
   document.getElementById('entryForm').addEventListener('submit', onSubmit);
   var del = document.getElementById('deleteBtn');
   if (del) del.addEventListener('click', function() { onDelete(EDITING_ID); });
-  if (!editingEntry) setTimeout(function() { amountEl.focus(); }, 60);
+  // 入力の印は、画面を動かさずに入れる(上がる動きの途中で紙がずれないように)
+  if (!editingEntry) setTimeout(function() { try { amountEl.focus({ preventScroll: true }); } catch (e) { amountEl.focus(); } }, 60);
 }
 
 function startEdit(id) { openInput(id); }
@@ -2535,8 +2569,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-14';
+var APP_VERSION = '2026-12-01-15';
 var CHANGELOG = [
+  { version: '2026-12-01-15', title: '記録の画面が下からすっと上がるようになりました', items: [
+    '「+」を押すと、記録の画面が下から滑らかに上がってきます。閉じるときも同じ速さで下へ戻ります',
+    '記録の画面を、画面の上近くまで広げました',
+    'カテゴリは横に流すのをやめ、何行かに折り返して全部が見えるようにしました'
+  ] },
   { version: '2026-12-01-14', title: '予算を超えたときは「超過」と出るようになりました', items: [
     '予算を超えたカテゴリは「残り -¥X」ではなく「超過 ¥X」と赤で出します。「残り」「超過」の文字は、どの行も同じ位置にそろえました',
     '資産の画面に「○月の予算の結果」を足しました。予算を超えた月は、翌月のお小遣いがいくらになるかが出ます',
