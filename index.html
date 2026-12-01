@@ -100,10 +100,12 @@
   .bsub b { font-weight: 600; color: var(--navy); margin-left: 4px; }
   .list.lift { position: relative; z-index: 2; margin-top: -44px; }
   .bgroup .num { font-weight: 500; letter-spacing: 0; }
-  .brow .rm { text-align: right; font-size: 17px; font-weight: 600; white-space: nowrap; }
-  .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); margin-left: 3px; letter-spacing: 0; }
-  .brow .rm small.lb { margin: 0 6px 0 0; }
-  .brow .rm .av { display: inline-block; min-width: 112px; text-align: right; font-variant-numeric: tabular-nums; }
+  .brow .rm { display: grid; grid-template-columns: 48px 96px; align-items: center; font-size: 17px; font-weight: 600; white-space: nowrap; }
+  .brow .rm small { font-size: 11px; font-weight: 400; color: var(--muted); letter-spacing: 0; }
+  .brow .rm .av { text-align: right; font-variant-numeric: tabular-nums; }
+  .rm small.lb { display: inline-flex; align-items: center; margin: 0; }
+  .rm small.lb.bad { color: var(--bad); font-weight: 600; }
+  .rm small.lb .over { margin-right: 3px; }
   .over { display: inline-grid; place-items: center; width: 16px; height: 16px; border-radius: 50%; background: var(--bad); color: #fff; font-size: 11px; font-weight: 700; margin-right: 5px; vertical-align: 2px; }
   .bdetail { padding: 4px 0 14px 0; border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
   .list > .bdetail:last-child { border-bottom: 0; }
@@ -271,9 +273,11 @@
   /* 資産の画面の予算の行: PCのホームと同じ、輪のアイコンの形 */
   .dash-row.ringed { display: grid; grid-template-columns: 48px minmax(0, 1fr) auto; gap: 12px; align-items: center; padding: 10px 0; }
   .dash-row.ringed .n1 { font-size: 15px; font-weight: 600; letter-spacing: .02em; }
-  .dash-row.ringed .n2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; }
-  .dash-row.ringed .rm { text-align: right; font-size: 16px; font-weight: 600; white-space: nowrap; }
-  .dash-row.ringed .rm small.lb { font-size: 11px; font-weight: 400; color: var(--muted); margin-right: 6px; }
+  .dash-row.ringed .n2 { font-size: 11.5px; color: var(--muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dash-row.ringed .rm { display: grid; grid-template-columns: 42px 78px; align-items: center; font-size: 16px; font-weight: 600; white-space: nowrap; }
+  .dash-row.ringed .rm small.lb { font-size: 11px; font-weight: 400; color: var(--muted); }
+  .dash-row.ringed .rm small.lb.bad { color: var(--bad); font-weight: 600; }
+  .dash-row.ringed .rm .av { text-align: right; }
   .dash-row.ringed.child { grid-template-columns: 40px minmax(0, 1fr) auto; padding-left: 14px; }
   .dash-row.ringed.child .ring { transform: scale(.8); transform-origin: left center; }
   .dash-row.ringed.child .n1 { font-size: 14px; font-weight: 500; }
@@ -285,6 +289,24 @@
   .dash-total .l b { display: block; font-size: 14px; }
   .dash-total .l span { display: block; font-size: 11px; color: var(--muted); margin-top: 2px; }
   .dash-total .v { font-size: 18px; font-weight: 700; white-space: nowrap; }
+  /* ○月の予算の結果(PCアプリと同じ計算。見るだけ。承認・「移した」の記録はPCで) */
+  .pl-lead { font-size: 18px; font-weight: 700; margin: 2px 0 6px; }
+  .pl-lead.bad { color: var(--bad); }
+  .pl-lead.good { color: var(--good); }
+  .pl-note { font-size: 12px; color: var(--muted); margin: 6px 0 0; line-height: 1.6; }
+  .pl-cut { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
+  .pl-cut b { font-variant-numeric: tabular-nums; }
+  .card.pl-over { background: color-mix(in srgb, var(--bad) 10%, var(--white)); }
+  .gain { margin: 10px 0 4px; padding: 12px 14px; border-radius: 14px; background: var(--good-soft); }
+  .gain .g-cap { font-size: 12px; opacity: .85; }
+  .gain .g-big { color: var(--good); font-weight: 700; font-size: 17px; line-height: 1.2; margin-top: 2px; }
+  .gain .g-big b { font-size: 42px; letter-spacing: -.03em; margin: 0 2px; font-variant-numeric: tabular-nums; }
+  .gain .g-big span { font-size: 15px; }
+  .gain.small .g-big b { font-size: 30px; }
+  .goal-bar { height: 8px; border-radius: 99px; background: var(--track); overflow: hidden; margin: 6px 0 4px; }
+  .goal-bar i { display: block; height: 100%; border-radius: 99px; background: var(--good); }
+  .goal-row { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .goal-big { font-size: 15px; font-weight: 700; margin-top: 8px; }
   .dash-life { background: var(--gray-soft); border-radius: 16px; padding: 12px 14px; }
   .dash-life .top { display: flex; justify-content: space-between; align-items: baseline; }
   .dash-life .t { font-size: 15px; font-weight: 700; }
@@ -926,7 +948,7 @@ function weekCardHtml(c, log) {
     '</div>' +
     '<div class="top" style="font-size:12px;"><span style="color:var(--muted);">使用</span><span class="amt">' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span></div>' +
     '<div class="bar-outer"><div class="bar-inner ' + wBarClass + '" style="width:' + wPct + '%"></div></div>' +
-    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">残り <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(wRem) + '</span>' +
+    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">' + remLabel(wRem) + ' <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(wRem) + '</span>' +
     '(繰越 ' + (w.carryover > 0 ? '+' : '') + fmtYen(w.carryover) + ')</div>';
 }
 
@@ -1259,6 +1281,15 @@ function logMonths() {
 function heroTopHtml(months, selected, selectId, rightHtml) {
   return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select><div class="right">' + rightHtml + '</div></div>';
 }
+// 残り / 超過の見出しと金額。予算を超えたら「残り -¥X」ではなく「超過 ¥X」(赤)
+function remLabel(rem, word) { return rem < 0 ? (word || '') + '超過' : (word || '') + '残り'; }
+function remAmt(rem) { return fmtYen(Math.abs(rem)); }
+// 予算の行の右端: 左に見出し(決まった位置)、右に金額
+function rmCellHtml(rem, okColor) {
+  return rem < 0
+    ? '<small class="lb bad"><span class="over">!</span>超過</small><span class="av" style="color:var(--bad);">' + remAmt(rem) + '</span>'
+    : '<small class="lb">残り</small><span class="av" style="color:' + (okColor || 'var(--navy)') + ';">' + remAmt(rem) + '</span>';
+}
 function bigYen(n, extraClass) {
   return '<div class="big num' + (extraClass ? ' ' + extraClass : '') + '"><small>' + (n < 0 ? '-¥' : '¥') + '</small>' + numFmt(n) + '</div>';
 }
@@ -1299,20 +1330,20 @@ function renderHome() {
       var gm = groupMembers[pName] || [], hb = 0, hu = 0;
       gm.forEach(function(m) { hb += m.budget; hu += (usage[m.name] || 0); });
       head = '<div class="bgroup"><span>' + escapeHtml(pName) + '</span>' +
-        (gm.length >= 2 ? '<span class="num"' + (hb - hu < 0 ? ' style="color:var(--bad)"' : '') + '>残り ' + fmtYen(hb - hu) + '</span>' : '') + '</div>';
+        (gm.length >= 2 ? '<span class="num"' + (hb - hu < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(hb - hu) + ' ' + remAmt(hb - hu) + '</span>' : '') + '</div>';
     }
     lastParent = pName;
     var html = head + '<div class="brow child" data-cat="' + escapeHtml(c.name) + '">' + ringHtml(c.name, used, c.budget) +
       '<div class="nm">' + escapeHtml(c.name) + '</div>' +
-      '<div class="rm num" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + '<small class="lb">残り</small><span class="av">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span></div></div>';
+      '<div class="rm num">' + rmCellHtml(rem) + '</div></div>';
     // 週の予算・お米枠のあるカテゴリ(スーパー)は、行のすぐ下に、今週の残りとお米の残りを出す
     var subs = [];
     if (c.weeklyBudget > 0 && isCurrentMonth) {
       var wRem = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
-      subs.push('<span>今週の残り <b class="num"' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem) + '</b></span>');
+      subs.push('<span' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(wRem, '今週の') + ' <b class="num">' + remAmt(wRem) + '</b></span>');
     }
     var subRice = ricePool(c, log, SELECTED_MONTH);
-    if (subRice) subs.push('<span>お米の残り <b class="num"' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(subRice.remaining) + '</b></span>');
+    if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(subRice.remaining, 'お米の') + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
     if (subs.length) html = html.replace('class="brow child"', 'class="brow child has-sub"') + '<div class="bsub" data-cat="' + escapeHtml(c.name) + '">' + subs.join('') + '</div>';
     if (!HOME_OPEN[c.name]) return html;
     var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
@@ -1320,12 +1351,12 @@ function renderHome() {
     if (members && members.length >= 2) {
       var gB = 0, gU = 0;
       members.forEach(function(m) { gB += m.budget; gU += (usage[m.name] || 0); });
-      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' 残り</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(gB - gU) + '</b></div>';
+      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' ' + remLabel(gB - gU) + '</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(gB - gU) + '</b></div>';
     }
     if (c.weeklyBudget > 0) d += '<div class="box week-card" data-category="' + escapeHtml(c.name) + '">' + weekCardHtml(c, log) + '</div>';
     var crp = ricePool(c, log, SELECTED_MONTH);
     if (crp) {
-      d += '<div class="box"><div class="line"><span>お米枠 残り</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + fmtYen(crp.remaining) + '</b></div>' +
+      d += '<div class="box"><div class="line"><span>お米枠 ' + remLabel(crp.remaining) + '</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></div>' +
         '<div>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</div></div>';
     }
     var hint = (config.hints && config.hints[c.name]) || '';
@@ -1350,7 +1381,7 @@ function renderHome() {
         '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
-        ? '<div class="cap">残り</div>' + bigYen(remaining, remaining < 0 ? 'neg' : '') +
+        ? '<div class="cap">' + remLabel(remaining) + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') +
           '<div class="hbar"><i style="width:' + pct + '%"></i></div><div class="sub num"><span>使用 ' + fmtYen(totalUsed) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div>' +
           (statementUntil ? '<div class="sub num" style="margin-top:4px; opacity:.75;"><span>カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで反映</span></div>' : '')
         : '<div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0))) +
@@ -2086,7 +2117,7 @@ function dashRiceRowHtml(a, leaf, month) {
   var rp = dashRicePool(a, leaf, month);
   if (!rp) return '';
   return '<div class="dash-sub"><span>お米枠(繰越 ' + fmtYen(rp.remaining + rp.spentMonth - leaf.riceBudget) + ' + 今月 ' + fmtYen(leaf.riceBudget) + ' − 使用 ' + fmtYen(rp.spentMonth) + ')</span>' +
-    '<b class="num" style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--navy)') + ';">残り ' + fmtYen(rp.remaining) + '</b></div>';
+    '<b class="num" style="color:' + (rp.remaining < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + remLabel(rp.remaining) + ' ' + remAmt(rp.remaining) + '</b></div>';
 }
 
 // 予算バーをタップしたときの明細(PCアプリと同じく、振替・計算対象外もそのまま表示する)
@@ -2117,8 +2148,8 @@ function dashBudgetRow(label, used, budget, opts) {
   var hasBudget = budget > 0, rem = budget - used;
   var iconName = opts.iconName || label;
   var right = hasBudget
-    ? '<small class="lb">残り</small><span class="av" style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + (rem < 0 ? '<span class="over">!</span>' : '') + fmtYen(rem) + '</span>'
-    : '<span class="av" style="color:var(--muted);">' + (used > 0 ? fmtYen(used) : '—') + '</span>';
+    ? rmCellHtml(rem)
+    : '<small class="lb"></small><span class="av" style="color:var(--muted);">' + (used > 0 ? fmtYen(used) : '—') + '</span>';
   return '<div class="dash-row ringed' + (opts.child ? ' child' : '') + '"' + (opts.attrs || '') + '>' +
     ringHtml(iconName, used, budget) +
     '<div class="nm"><div class="n1">' + escapeHtml(label) + (opts.caret ? '<span class="caret">' + opts.caret + '</span>' : '') + '</div>' +
@@ -2157,6 +2188,134 @@ function formatSavedAt(iso) {
   if (!iso) return '';
   var d = new Date(iso);
   return (d.getMonth() + 1) + '/' + d.getDate() + ' ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+}
+
+/* ---------- ○月の予算の結果(PCアプリの renderPledge と同じ計算) ----------
+   毎月の生活費の予算(お小遣い・個人の買い物・積立から払う分・まとめ払い・お米枠を除く)を月の合計で比べる。
+   超えたら翌月のお小遣いを2人で等分して減らす(2人が「仕方なかった月」と承認したら減らさない)。
+   余ったら、生活防衛資金に移すと目標の達成が何日早まるかを出す。データは資産データ.json(PCが保存)を読むだけ */
+var ALLOWANCE_PARENT = 'お小遣い';
+function plAddMonths(m, n) { return monthFromIdx(monthIdx(m) + n); }
+function plMonthName(m) { return (+m.slice(5, 7)) + '月'; }
+function plAllowancePeople(a) {
+  var cat = a.categories.filter(function(c) { return c.name === ALLOWANCE_PARENT; })[0];
+  return ((cat && cat.children) || []).map(function(c) { return { name: c.name.replace(/お小遣い$/, ''), amount: c.budget || 0 }; });
+}
+function plTotals(a, month, t) {
+  var budget = 0;
+  a.categories.forEach(function(cat) {
+    if (cat.name === PERSONAL_PARENT || cat.name === ALLOWANCE_PARENT) return;
+    var leaves = cat.children && cat.children.length ? cat.children : [cat];
+    leaves.forEach(function(c) { if (!isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId))) budget += c.budget || 0; });
+  });
+  var used = t.budgetSpend - (t.catTotals[ALLOWANCE_PARENT] || 0);
+  return { used: used, budget: budget, rem: budget - used };
+}
+function plBonusTxs(a) {
+  var out = [];
+  Object.keys(a.monthlySnapshots || {}).forEach(function(m) {
+    a.monthlySnapshots[m].transactions.forEach(function(t) { if (t.amount > 0 && !t.excluded && t.category === '賞与') out.push(t); });
+  });
+  return out.sort(function(x, y) { return x.date < y.date ? -1 : x.date > y.date ? 1 : 0; });
+}
+function plReserveInfo(a) {
+  var pa = (a.purposeAccounts || []).filter(function(p) { return p.id === a.reservePaId; })[0];
+  if (!pa) return null;
+  var now = new Date(), cur = localMonthKey(now);
+  var bal = purposeBalanceAtMonthEnd(a, pa, cur);
+  var per = Number(pa.monthlyTransfer) || 0;
+  var bonus;
+  if (a.reserveBonusAmount !== undefined) bonus = Number(a.reserveBonusAmount) || 0;
+  else {
+    var last = plBonusTxs(a).slice(-1)[0];
+    var plan = (a.bonusPlan || []).reduce(function(s, b) { return s + (Number(b.amount) || 0); }, 0);
+    bonus = last ? Math.max(0, last.amount - plan) : 0;
+  }
+  var bms = a.bonusMonths || [6, 12];
+  var goal = Number(a.reserveGoal) || 0, left = Math.max(0, goal - bal);
+  if (!goal) return null; // 目標額はPCアプリで決める(資産データの reserveGoal)
+  var bonusThisMonth = plBonusTxs(a).some(function(t) { return t.date.slice(0, 7) === cur; });
+  var v = bal, m = cur, n = 0, reach = null;
+  while (left > 0 && n < 600) {
+    if (m !== cur || now.getDate() < (Number(pa.transferDay) || 1)) v += per;
+    if (bms.indexOf(+m.slice(5, 7)) !== -1 && !(m === cur && bonusThisMonth)) v += bonus;
+    if (v >= goal) { reach = m; break; }
+    if (per <= 0 && bonus <= 0) break;
+    m = plAddMonths(m, 1); n++;
+  }
+  return { bal: bal, goal: goal, per: per, bonus: bonus, bonusMonths: bms, pace: per + bonus * bms.length / 12, left: left, reach: reach, cur: cur };
+}
+function plDays(amount, pace) { return pace > 0 ? Math.round(amount / pace * 30.4) : null; }
+function plGainBox(cap, d, tail, small) {
+  var num, unit, pre = '約';
+  if (d >= 60) { num = (d / 30.4).toFixed(1); unit = 'か月'; }
+  else if (d >= 1) { num = String(d); unit = '日'; }
+  else { pre = ''; num = '1'; unit = '日弱'; }
+  return '<div class="gain' + (small ? ' small' : '') + '"><div class="g-cap">' + cap + '</div><div class="g-big">' + pre + '<b>' + num + '</b>' + unit + ' <span>' + tail + '</span></div></div>';
+}
+function plSpan(from, to) {
+  var d = monthIdx(to) - monthIdx(from);
+  if (d <= 0) return '今月';
+  var y = Math.floor(d / 12), mo = d % 12;
+  return (y ? y + '年' : '') + (mo ? mo + 'か月' : '');
+}
+function pledgeCardsHtml(a, month, t) {
+  var people = plAllowancePeople(a);
+  if (!people.length) return '';
+  var p = plTotals(a, month, t);
+  var start = a.pledgeStart || '2026-12';
+  var trial = month < start;
+  var ongoing = month >= localMonthKey(new Date());
+  var next = plMonthName(plAddMonths(month, 1));
+  var rec = (a.pledgeMonths || {})[month] || {};
+  var info = plReserveInfo(a);
+  var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : '') + '</h2>';
+  if (p.rem < 0) {
+    var over = -p.rem, each = Math.ceil(over / people.length);
+    var skip = rec.skip || {};
+    var skipped = people.every(function(x) { return skip[x.name]; });
+    h += '<div class="pl-lead bad">予算を ' + fmtYen(over) + (ongoing ? ' 超えています' : ' 超えました') + '</div>';
+    if (skipped) h += '<div class="pl-note">2人が「仕方なかった月」と承認したので、' + next + 'のお小遣いは減らしません。</div>';
+    else {
+      h += '<div class="pl-note">' + (trial ? 'このしくみを当てはめると、' + next + 'のお小遣いはこうなります(超えた額を2人で等分)。'
+        : (ongoing ? 'このまま月が終わると、' : '') + next + 'のお小遣いを、超えた額の分だけ2人で等分して減らします。') + '</div>';
+      people.forEach(function(x) {
+        var cut = Math.min(each, x.amount);
+        h += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">' + fmtYen(x.amount) + ' → <b>' + fmtYen(x.amount - cut) + '</b> <span style="color:var(--bad);">(−' + fmtYen(cut) + ')</span></span></div>';
+      });
+      if (!ongoing && !trial) {
+        h += '<div class="pl-note">仕方なかった月の承認: ' + people.map(function(x) { return escapeHtml(x.name) + (skip[x.name] ? ' ✓' : ' まだ'); }).join(' / ') + '(承認はPCアプリで)</div>';
+      }
+    }
+  } else {
+    var d0 = info ? plDays(p.rem, info.pace) : null;
+    h += '<div class="pl-lead good">' + (ongoing ? '予算まで あと ' : '予算が ') + fmtYen(p.rem) + (ongoing ? '' : ' 余りました') + '</div>';
+    if (d0 !== null && p.rem > 0) {
+      h += plGainBox(ongoing ? 'このまま ' + fmtYen(p.rem) + ' 残して生活防衛資金に移せば、目標の達成が'
+        : (rec.moved ? fmtYen(p.rem) + ' を生活防衛資金に移したので、目標の達成が' : fmtYen(p.rem) + ' を生活防衛資金に移すと、目標の達成が'),
+        d0, ongoing || !rec.moved ? '早まります' : '早まりました', false);
+    }
+    if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額の分だけ' + next + 'のお小遣いが減ります(2人で等分)。</div>';
+  }
+  if (trial) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分ではお小遣いは減りません。</div>';
+  h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
+  var html = '<div class="card' + (p.rem < 0 ? ' pl-over' : '') + '">' + h + '</div>';
+
+  if (info) {
+    var pct = Math.min(100, info.bal / info.goal * 100);
+    var g = '<h2>生活防衛資金の目標</h2><div class="goal-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+      '<div class="goal-row"><span>今 ' + fmtYen(info.bal) + '(' + Math.floor(pct) + '%)</span><span>目標 ' + fmtYen(info.goal) + '</span></div>';
+    if (info.left <= 0) g += '<div class="goal-big">目標に届きました</div>';
+    else if (info.reach) {
+      g += '<div class="goal-big">' + info.reach.slice(0, 4) + '年' + plMonthName(info.reach) + 'ごろ 達成の見込み(あと' + plSpan(info.cur, info.reach) + ')</div>' +
+        '<div class="pl-note">あと ' + fmtYen(info.left) + '。毎月 ' + fmtYen(info.per) + (info.bonus > 0 ? ' + 賞与の残り ' + fmtYen(info.bonus) + '(' + info.bonusMonths.join('月・') + '月)' : '') + ' で計算</div>';
+    }
+    var movedSum = 0, movedN = 0;
+    Object.keys(a.pledgeMonths || {}).forEach(function(m) { var r = a.pledgeMonths[m]; if (r.moved && r.movedAmount > 0) { movedSum += r.movedAmount; movedN++; } });
+    if (movedSum > 0 && info.pace > 0) g += plGainBox('予算の余りから これまでに移した ' + fmtYen(movedSum) + '(' + movedN + 'か月分)で、目標の達成が', plDays(movedSum, info.pace), '早まりました', true);
+    html += '<div class="card">' + g + '</div>';
+  }
+  return html;
 }
 
 function renderDashboard() {
@@ -2201,7 +2360,7 @@ function renderDashboard() {
   if (t.fundTotal > 0) sumParts.push('積立から ' + fmtYen(t.fundTotal));
   if (t.otherSpend > 0) sumParts.push('お米・まとめ払い ' + fmtYen(t.otherSpend));
   var headHtml = '<div class="dash-total"><div class="l"><b>支出全体</b><span class="num">' + sumParts.join(' + ') + '</span></div><div class="v num">' + fmtYen(t.totalSpend) + '</div></div>' +
-    '<div class="dash-life"><div class="top"><span class="t">生活費</span><span class="r num"><small>残り</small><b' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(lifeRem) + '</b></span></div>' +
+    '<div class="dash-life"><div class="top"><span class="t">生活費</span><span class="r num"><small' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(lifeRem) + '</small><b' + (lifeRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remAmt(lifeRem) + '</b></span></div>' +
     '<div class="hb"><i style="width:' + lifePct + '%; background:' + pctColor(totalBudget > 0 ? t.budgetSpend / totalBudget * 100 : 0) + ';"></i></div>' +
     '<div class="sub num"><span>使用 ' + fmtYen(t.budgetSpend) + '</span><span>予算 ' + fmtYen(totalBudget) + '</span></div></div>';
   var lifeHtml = '', otherHtml = '';
@@ -2326,6 +2485,7 @@ function renderDashboard() {
       spark +
     '</div>' +
     '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体', fmtYen(t.totalSpend)) + '</div>' +
+    pledgeCardsHtml(a, month, t) +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
     '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
@@ -2375,8 +2535,14 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-01-13';
+var APP_VERSION = '2026-12-01-14';
 var CHANGELOG = [
+  { version: '2026-12-01-14', title: '予算を超えたときは「超過」と出るようになりました', items: [
+    '予算を超えたカテゴリは「残り -¥X」ではなく「超過 ¥X」と赤で出します。「残り」「超過」の文字は、どの行も同じ位置にそろえました',
+    '資産の画面に「○月の予算の結果」を足しました。予算を超えた月は、翌月のお小遣いがいくらになるかが出ます',
+    '予算が余った月は、生活防衛資金に移すと目標の達成が何日早まるかを大きく出します。その下に、生活防衛資金の目標と、達成の見込みの時期が出ます',
+    '「仕方なかった月」の承認と「生活防衛資金に移した」の記録は、PCアプリで行います'
+  ] },
   { version: '2026-12-01-13', title: '振替のお知らせが自動で消えるようになりました', items: [
     '積立から代表口座への振替が銀行の明細に出ると、PCで明細を取り込んだときに、同じ額のお知らせを自動で消します',
     '今までどおり「振り替えた」を押して消すこともできます'
