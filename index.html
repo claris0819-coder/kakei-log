@@ -2466,7 +2466,7 @@ function netWorthForMonth(a, month) {
     else if (acc.type === 'investment') investments += balanceAt(a, acc.id, month);
     else if (acc.type === 'card') liabilities += cardCycleTotal(a, acc.id, month);
   });
-  (a.purposeAccounts || []).forEach(function(pa) { assets += purposeBalanceAtMonthEnd(a, pa, month); });
+  (a.purposeAccounts || []).forEach(function(pa) { if (!pa.wholeAccount) assets += purposeBalanceAtMonthEnd(a, pa, month); });
   return { liabilities: liabilities, total: assets + investments - liabilities };
 }
 
@@ -2487,6 +2487,8 @@ function purposeFlows(a, pa) {
   return out;
 }
 function purposeBalanceAtMonthEnd(a, pa, month, flows) {
+  // wholeAccount: 口座をまるごと積立として使う(個人の「取り置き」)。残高は、その口座の残高そのもの
+  if (pa.wholeAccount) return balanceAt(a, pa.parentAccountId, month);
   var end = month + '-31';
   var bal = pa.baseBalance;
   (flows || purposeFlows(a, pa)).forEach(function(f) {
@@ -3109,6 +3111,7 @@ function renderDashboard() {
   }
   function purposeIcon(name) {
     if (name.indexOf('防衛') !== -1) return ['shield', '#34D399'];
+    if (name.indexOf('取り置き') !== -1) return ['gift', '#F472B6'];
     if (name.indexOf('旅行') !== -1) return ['plane', '#38BDF8'];
     if (name.indexOf('イベント') !== -1 || name.indexOf('祝') !== -1) return ['gift', '#F472B6'];
     if (name.indexOf('車') !== -1) return ['car', '#EAB308'];
@@ -3116,7 +3119,11 @@ function renderDashboard() {
     return ['dot', '#A78BFA'];
   }
   var accHtml = '';
+  // 口座まるごとの積立は、下の積立の行で出す(同じ残高を2回出さない)
+  var wholeAcc = {};
+  (a.purposeAccounts || []).forEach(function(pa) { if (pa.wholeAccount) wholeAcc[pa.parentAccountId] = true; });
   (a.accounts || []).forEach(function(acc) {
+    if (wholeAcc[acc.id]) return;
     if (acc.type === 'bank') accHtml += accRow('bank', '#7C92FF', acc.name, '', balanceAt(a, acc.id, month));
     else if (acc.type === 'investment') accHtml += accRow('chart', '#34D399', acc.name, '', balanceAt(a, acc.id, month));
   });
@@ -3192,8 +3199,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02-4';
+var APP_VERSION = '2026-12-02-5';
 var CHANGELOG = [
+  { version: '2026-12-02-5', title: '口座をまるごと積立として使えます', items: [
+    'PCアプリで、ひとつの口座をまるごと積立(取り置き)にしておくと、資産の画面に、その口座の残高が積立の残高として出ます'
+  ] },
   { version: '2026-12-02-4', title: '返済の残りと、返し終わる時期が見られます', items: [
     'PCアプリに返済の予定を入れてあると、資産の画面に、あといくらで、いつごろ返し終わるかが出ます'
   ] },
