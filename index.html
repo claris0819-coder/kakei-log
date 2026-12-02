@@ -1367,6 +1367,11 @@ function budgetUsage(category, month, exceptId, byDay) {
   });
   return sum;
 }
+// 親にまとめた予算(config.categories の members): 中のカテゴリの支払いを合わせて、親の予算と比べる(個人の「娯楽費」など)
+function catBudgetUsage(c, month, exceptId, byDay) {
+  if (!c.members) return budgetUsage(c.name, month, exceptId, byDay);
+  return c.members.reduce(function(s, m) { return s + budgetUsage(m, month, exceptId, byDay); }, 0);
+}
 // ホームを出したあと、PCのデータを裏で読む。読めたらホームを作り直す(読めなくても何もしない)
 var ASSET_BG_LOADING = {};
 function loadAssetInBackground(force) {
@@ -1509,7 +1514,7 @@ var CAT_STYLES = {
   // 資産の画面の親カテゴリなど
   '食費': ['cart', '#7C92FF'], '自動車': ['car', '#38BDF8'], 'おでかけ': ['ticket', '#F472B6'], 'ライフライン': ['drop', '#FBBF24'],
   '年会費': ['doc', '#A78BFA'], 'お小遣い': ['cash', '#F472B6'], '特別費': ['gift', '#F472B6'], '通信': ['phone', '#22D3EE'], '通信費': ['phone', '#22D3EE'],
-  'その他': ['dot', '#94A3B8'], '生活費': ['home', '#7C92FF'], '月極駐車場': ['park', '#A78BFA'], '自動車ローン': ['card', '#38BDF8']
+  'その他': ['dot', '#94A3B8'], '娯楽費': ['ticket', '#F472B6'], '遊び・急な出費': ['ticket', '#F472B6'], '高速': ['road', '#38BDF8'], '生活費': ['home', '#7C92FF'], '月極駐車場': ['park', '#A78BFA'], '自動車ローン': ['card', '#38BDF8']
 };
 var CAT_PALETTE = ['#7C92FF', '#34D399', '#FB923C', '#F472B6', '#38BDF8', '#A78BFA', '#EAB308', '#22D3EE'];
 function catStyle(name) {
@@ -1736,7 +1741,11 @@ function renderHome() {
   var budgetCats = config.categories.filter(function(c) { return c.budget > 0; });
   // 予算のあるカテゴリは、カード明細も合わせた額にする
   var byDay = {};
-  budgetCats.forEach(function(c) { usage[c.name] = budgetUsage(c.name, SELECTED_MONTH, undefined, byDay); });
+  var memberUsage = {};
+  budgetCats.forEach(function(c) {
+    usage[c.name] = catBudgetUsage(c, SELECTED_MONTH, undefined, byDay);
+    (c.members || []).forEach(function(m) { memberUsage[m] = budgetUsage(m, SELECTED_MONTH); });
+  });
   var statementUntil = assetLastCardDate();
   var totalBudget = 0, totalUsed = 0;
   budgetCats.forEach(function(c) { totalBudget += c.budget; totalUsed += (usage[c.name] || 0); });
@@ -1796,6 +1805,8 @@ function renderHome() {
       d += '<div class="box"><div class="line"><span>お米枠 ' + remLabel(crp.remaining) + '</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></div>' +
         '<div>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</div></div>';
     }
+    (c.members || []).filter(function(m) { return memberUsage[m] > 0; }).sort(function(x, y) { return memberUsage[y] - memberUsage[x]; })
+      .forEach(function(m) { d += '<div class="line"><span>' + escapeHtml(m) + '</span><b class="num">' + fmtYen(memberUsage[m]) + '</b></div>'; });
     var hint = (config.hints && config.hints[c.name]) || '';
     if (hint) d += '<div class="line"><span>' + escapeHtml(hint) + '</span></div>';
     return bcard(html + d + '</div>');
@@ -1803,7 +1814,7 @@ function renderHome() {
 
   // 予算のないカテゴリで、この月に支払いがあったもの(積立から払うものも、支払いがあればここに出る)
   var budgetNames = {};
-  budgetCats.forEach(function(c) { budgetNames[c.name] = true; });
+  budgetCats.forEach(function(c) { budgetNames[c.name] = true; (c.members || []).forEach(function(m) { budgetNames[m] = true; }); });
   var otherRows = Object.keys(usage).filter(function(n) { return !budgetNames[n] && usage[n] > 0; })
     .sort(function(a, b) { return usage[b] - usage[a]; }).map(function(n) {
       var fund = fundOf(n);
@@ -1814,7 +1825,7 @@ function renderHome() {
   // 見出しのグラフ: この月の使用額の積み上がり(予算のあるカテゴリの合計)。点線は予算どおりのペース
   // 前の月の線をうっすら重ねる(月の初めでもグラフが空にならない)
   var prevByDay = {}, prevMonth = localMonthKey(new Date(+SELECTED_MONTH.slice(0, 4), +SELECTED_MONTH.slice(5, 7) - 2, 1));
-  budgetCats.forEach(function(c) { budgetUsage(c.name, prevMonth, undefined, prevByDay); });
+  budgetCats.forEach(function(c) { catBudgetUsage(c, prevMonth, undefined, prevByDay); });
   var hc = budgetCats.length ? homeChart(byDay, SELECTED_MONTH, totalBudget, isCurrentMonth, prevByDay) : null;
   var dayNow = new Date().getDate();
   // 後ろの光の色: 超過は赤、予算どおりのペースより15ポイント以上速いと琥珀、ほかは今までの青とミント
@@ -2219,10 +2230,12 @@ function openInput(editId) {
   // 選んだカテゴリの残りと、記録したあとの残り
   function syncCtx() {
     var cat = catSel.value, el = document.getElementById('ctx');
-    var c = config.categories.find(function(x) { return x.name === cat && x.budget > 0; });
+    var c = config.categories.find(function(x) { return x.name === cat && x.budget > 0; }) ||
+      config.categories.find(function(x) { return x.budget > 0 && x.members && x.members.indexOf(cat) !== -1; });
     var fund = fundOf(cat);
     var hint = (config.hints && config.hints[cat]) || '';
     var head = '<span class="who">' + catIcon(cat, 16) + escapeHtml(cat) + '</span>';
+    if (c && c.members) head += '<span class="tag">' + escapeHtml(c.name) + '</span>';
     if (!c) {
       el.innerHTML = '<div class="t">' + head + (fund ? '<span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span>' : '') + '</div>' +
         '<div class="note">' + escapeHtml((fund ? fund + 'から払います。記録すると、振替のお知らせが出ます。' : '予算のないカテゴリです。') + hint) + '</div>';
@@ -2232,7 +2245,7 @@ function openInput(editId) {
     var showRice = !!riceCategoryNames[cat] && hasRiceCb.checked;
     var add = Math.max(0, amount - (showRice ? (Number(riceEl.value) || 0) : 0));
     var month = (dateInput.value || todayStr).slice(0, 7);
-    var used = budgetUsage(cat, month, EDITING_ID);
+    var used = catBudgetUsage(c, month, EDITING_ID);
     var rem = c.budget - used, rem2 = rem - add;
     var p = Math.min(100, used / c.budget * 100), p2 = Math.min(100, (used + add) / c.budget * 100);
     var weekHtml = '';
@@ -2556,7 +2569,7 @@ function leafToParent(a, leaf) {
 
 function parentBudget(cat) {
   if (cat.children && cat.children.length) {
-    return cat.children.reduce(function(s, c) { return s + (isCycleCat(c) ? 0 : (c.budget || 0)); }, 0);
+    return (Number(cat.poolBudget) || 0) + cat.children.reduce(function(s, c) { return s + (isCycleCat(c) ? 0 : (c.budget || 0)); }, 0);
   }
   return isCycleCat(cat) ? 0 : (cat.budget || 0);
 }
@@ -2787,6 +2800,7 @@ function plTotals(a, month, t) {
     if (cat.name === PERSONAL_PARENT || cat.name === ALLOWANCE_PARENT) return;
     var leaves = cat.children && cat.children.length ? cat.children : [cat];
     leaves.forEach(function(c) { if (!isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId))) budget += c.budget || 0; });
+    if (cat.children && cat.children.length) budget += Number(cat.poolBudget) || 0;
   });
   var used = t.budgetSpend - (t.catTotals[ALLOWANCE_PARENT] || 0);
   return { used: used, budget: budget, rem: budget - used };
@@ -2956,7 +2970,8 @@ function renderDashboard() {
     var hasChildren = cat.children && cat.children.length > 0;
     if (hasChildren) {
       // 親の行を押すと、下のカテゴリが開く。予算を超えたカテゴリがある親は、最初から開いておく(PCと同じ)
-      var anyOver = cat.children.some(function(c) { return !isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId)) && (c.budget || 0) > 0 && (t.leafTotals[c.name] || 0) > c.budget; });
+      var anyOver = cat.children.some(function(c) { return !isCycleCat(c) && !(c.fundPaId && fundPaName(a, c.fundPaId)) && (c.budget || 0) > 0 && (t.leafTotals[c.name] || 0) > c.budget; }) ||
+        (cat.poolBudget > 0 && (t.catTotals[cat.name] || 0) > parentBudget(cat));
       var pOpen = DASH.openParents[cat.name] === undefined ? anyOver : DASH.openParents[cat.name];
       // 生活費に含めない親は、積立から払った額があれば、それを出す
       var pUsed = t.catTotals[cat.name] || 0, pText = '';
@@ -3121,8 +3136,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02-2';
+var APP_VERSION = '2026-12-02-3';
 var CHANGELOG = [
+  { version: '2026-12-02-3', title: 'いくつかのカテゴリを、1つの予算でまとめて見られます', items: [
+    'PCアプリの「予算」で、親カテゴリに「まとめた予算」を入れると、中のカテゴリの支払いを合わせて、ホームに1行で出ます',
+    '行を押すと、中のカテゴリごとの額が出ます。入力のときは、まとめた予算の残りが出ます'
+  ] },
   { version: '2026-12-02-2', title: '共通と個人が、すぐ切り替わるようになりました', items: [
     '切り替えるたびに読み込み直していたのをやめました。開いたときに両方を読んでおくので、払うとすぐ切り替わります',
     '切り替える前に見ていた月や、開いていた行は、戻ったときにそのままです'
