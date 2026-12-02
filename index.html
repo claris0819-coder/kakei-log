@@ -493,11 +493,6 @@
   body.space-personal .spsw button.on, body.space-personal .seg button.active { box-shadow: 0 4px 12px rgba(16,185,129,.4); }
   body.space-personal .tabbar button.add { box-shadow: 0 8px 22px rgba(16,185,129,.45), inset 0 1px 0 rgba(255,255,255,.35); }
   body.space-personal button.btn { box-shadow: 0 8px 22px rgba(16,185,129,.38); }
-  @keyframes fromR { from { opacity: 0; transform: translateX(46%); } }
-  @keyframes fromL { from { opacity: 0; transform: translateX(-46%); } }
-  #app.from-r { animation: fromR .38s cubic-bezier(.2,.8,.2,1); }
-  #app.from-l { animation: fromL .38s cubic-bezier(.2,.8,.2,1); }
-  @media (prefers-reduced-motion: reduce) { #app.from-r, #app.from-l { animation: none; } }
 </style>
 </head>
 <body>
@@ -524,10 +519,21 @@
 var CLIENT_ID = '567180524960-j5nsf5h2n29jqa0dqlblvbjqqqgalim3.apps.googleusercontent.com';
 var SCOPE = 'https://www.googleapis.com/auth/drive';
 // 共通/個人。個人用のファイルは各自のドライブの非共有フォルダに置くので、もう1人からは読めない。
-// 切り替えは画面を開き直して行い、未送信の記録も共通と個人で別々に持つ
+// 未送信の記録も共通と個人で別々に持つ。切り替えは開き直さずにその場で行う(switchSpace)ので、
+// 通信をまたぐ処理は、始めたときの側の名前を spaceNames() で取っておき、最後までそれを使う。
+// 途中で切り替わっても、別の側のファイルに書かないようにするため
 var SPACE_KEY = 'kakeiSpace';
 var IS_PERSONAL = storageGet(SPACE_KEY) === 'personal';
 var SPACE_KEY_SUFFIX = IS_PERSONAL ? '_personal' : '';
+function spaceId(personal) { return personal ? 'personal' : 'shared'; }
+function spaceNames(personal) {
+  return {
+    log: personal ? '個人_入力ログ.json' : '入力アプリ_ログ.json',
+    config: personal ? '個人_入力設定.json' : '入力アプリ_config.json',
+    asset: personal ? '個人_資産データ.json' : '資産データ.json',
+    pending: 'kakeiPendingOps' + (personal ? '_personal' : '')
+  };
+}
 var PERSONAL_FOLDER_NAME = 'Kakei-Log_個人';
 var PERSONAL_PREFIX = '個人_';
 var SHARED_LOG_FILE_NAME = '入力アプリ_ログ.json';
@@ -552,7 +558,6 @@ var FILE_IDS_KEY = 'kakeiFileIds';
 var LOGIN_HINT_KEY = 'kakeiLoginHint';
 // ドライブにまだ送れていない入力(追加・更新・削除)
 var PENDING_KEY = 'kakeiPendingOps' + SPACE_KEY_SUFFIX;
-var OTHER_PENDING_KEY = 'kakeiPendingOps' + (IS_PERSONAL ? '' : '_personal');
 
 function storageGet(key) {
   try { return localStorage.getItem(key); } catch (e) { return null; }
@@ -613,7 +618,7 @@ function getValidToken() {
 }
 
 function logout() {
-  if ((loadPending().length || storageGet(OTHER_PENDING_KEY)) && !confirm('まだ送信できていない記録があります。ログアウトすると、次にログインするまで送信されません。ログアウトしますか?')) return;
+  if ((loadPending().length || loadPendingOf(spaceNames(!IS_PERSONAL).pending).length) && !confirm('まだ送信できていない記録があります。ログアウトすると、次にログインするまで送信されません。ログアウトしますか?')) return;
   storageRemove(TOKEN_KEY);
   storageRemove(SIGNED_IN_KEY);
   storageRemove(FILE_IDS_KEY);
@@ -702,7 +707,8 @@ async function ensurePersonalFiles() {
   var folderQuery = " and mimeType = 'application/vnd.google-apps.folder' and 'me' in owners";
   var ownedFile = " and 'me' in owners";
   var ids = loadFileIds();
-  if (ids[LOG_FILE_NAME] && ids[CONFIG_FILE_NAME]) return;
+  var pn = spaceNames(true);
+  if (ids[pn.log] && ids[pn.config]) return;
   var folderId = await searchDriveId(PERSONAL_FOLDER_NAME, folderQuery);
   if (!folderId) {
     var res = await driveFetch('https://www.googleapis.com/drive/v3/files?fields=id', {
@@ -713,7 +719,7 @@ async function ensurePersonalFiles() {
     if (!res.ok) throw new Error('個人用のフォルダを作れませんでした(' + res.status + ')');
     folderId = (await res.json()).id;
   }
-  var defaults = [[LOG_FILE_NAME, []], [CONFIG_FILE_NAME, PERSONAL_DEFAULT_CONFIG]];
+  var defaults = [[pn.log, []], [pn.config, PERSONAL_DEFAULT_CONFIG]];
   for (var i = 0; i < defaults.length; i++) {
     var name = defaults[i][0];
     var id = await searchDriveId(name, ownedFile);
@@ -798,10 +804,12 @@ async function readLog(name) {
   return (await readJson(name || LOG_FILE_NAME)).map(withCurrentCategory);
 }
 
-async function getInitialData() {
-  if (IS_PERSONAL) await ensurePersonalFiles();
-  var results = await Promise.all([readJson(CONFIG_FILE_NAME), readLog()]);
-  return { config: results[0], log: applyOps(results[1], loadPending()).log };
+async function getInitialData(personal) {
+  if (personal === undefined) personal = IS_PERSONAL;
+  var n = spaceNames(personal);
+  if (personal) await ensurePersonalFiles();
+  var results = await Promise.all([readJson(n.config), readLog(n.log)]);
+  return { config: results[0], log: applyOps(results[1], loadPendingOf(n.pending)).log };
 }
 
 /* ---------- 未送信の記録 ----------
@@ -809,14 +817,15 @@ async function getInitialData() {
    閉じても、次に開いたときに送り直すので記録は消えない。送り直しても二重にならないよう、
    操作は記録のidを基準に適用する。書き込み直前に最新のログを読み直すのは以前と同じで、
    Apps Script版のような排他ロックは無い */
-function loadPending() {
-  try { return JSON.parse(storageGet(PENDING_KEY) || '[]'); } catch (e) { return []; }
+function loadPendingOf(key) {
+  try { return JSON.parse(storageGet(key) || '[]'); } catch (e) { return []; }
 }
-
-function savePending(ops) {
-  if (ops.length) storageSet(PENDING_KEY, JSON.stringify(ops));
-  else storageRemove(PENDING_KEY);
+function savePendingOf(key, ops) {
+  if (ops.length) storageSet(key, JSON.stringify(ops));
+  else storageRemove(key);
 }
+function loadPending() { return loadPendingOf(PENDING_KEY); }
+function savePending(ops) { savePendingOf(PENDING_KEY, ops); }
 
 function applyOps(log, ops) {
   var next = log.slice();
@@ -919,11 +928,34 @@ function renderSyncBar() {
   });
 }
 
+// 未送信の記録を、指定した側(共通/個人)のログに1回送る。送れた分だけ未送信から外す。
+// 呼ぶ側が flushBusy を立てて、同時に2つ走らないようにする(同じファイルを同時に書き換えると片方が消えるため)。
+// 送っている間に画面が別の側へ切り替わっていても、始めたときの側のファイルと未送信だけを触る
+async function flushSpaceOnce(personal, ops) {
+  var n = spaceNames(personal);
+  var applied = applyOps(await readLog(n.log), ops);
+  await writeJson(n.log, applied.log);
+  var sent = {};
+  ops.forEach(function(o) { sent[o.opId] = true; });
+  var rest = loadPendingOf(n.pending).filter(function(o) { return !sent[o.opId]; });
+  savePendingOf(n.pending, rest);
+  var nextLog = applyOps(applied.log, rest).log;
+  if (IS_PERSONAL === personal) {
+    flushMissed += applied.missed;
+    var changed = JSON.stringify(nextLog) !== JSON.stringify(STATE.log);
+    STATE.log = nextLog;
+    if (changed && STATE.config && canRerender()) renderKeepingMsg();
+  } else if (SPACES[spaceId(personal)]) {
+    SPACES[spaceId(personal)].log = nextLog;
+  }
+}
+
 // allowLogin: ログインが切れていたらGoogleのログイン画面へ移動してよいか。
 // 画面に戻っただけのときは、入力の途中で移動してしまわないよう false にする
 async function flushPending(opts) {
   opts = opts || {};
   if (flushBusy) { flushAgain = true; return; }
+  var personal = IS_PERSONAL;
   var ops = loadPending();
   if (!ops.length) { renderSyncBar(); return; }
   if (!getValidToken() && !opts.allowLogin) { renderSyncBar(); return; }
@@ -932,18 +964,7 @@ async function flushPending(opts) {
   flushFailed = false;
   renderSyncBar();
   try {
-    var latest = await readLog();
-    var applied = applyOps(latest, ops);
-    await writeJson(LOG_FILE_NAME, applied.log);
-    var sent = {};
-    ops.forEach(function(o) { sent[o.opId] = true; });
-    var rest = loadPending().filter(function(o) { return !sent[o.opId]; });
-    savePending(rest);
-    flushMissed += applied.missed;
-    var nextLog = applyOps(applied.log, rest).log;
-    var changed = JSON.stringify(nextLog) !== JSON.stringify(STATE.log);
-    STATE.log = nextLog;
-    if (changed && STATE.config && canRerender()) renderKeepingMsg();
+    await flushSpaceOnce(personal, ops);
   } catch (err) {
     flushFailed = true;
     flushRetryTimer = setTimeout(flushPending, 30000);
@@ -955,42 +976,127 @@ async function flushPending(opts) {
     flushPending(opts);
   }
   flushAgain = false;
+  flushOtherSpace();
 }
 
 // もう一方(共通/個人)の未送信の記録も送る。切り替えたあと戻らなくても届くように
-var otherFlushBusy = false;
 async function flushOtherSpace() {
-  if (otherFlushBusy || !getValidToken()) return;
-  var ops;
-  try { ops = JSON.parse(storageGet(OTHER_PENDING_KEY) || '[]'); } catch (e) { return; }
+  if (flushBusy || !getValidToken()) return;
+  var other = !IS_PERSONAL;
+  var ops = loadPendingOf(spaceNames(other).pending);
   if (!ops.length) return;
-  otherFlushBusy = true;
+  flushBusy = true;
   try {
-    var name = IS_PERSONAL ? SHARED_LOG_FILE_NAME : PERSONAL_LOG_FILE_NAME;
-    await writeJson(name, applyOps(await readLog(name), ops).log);
-    storageRemove(OTHER_PENDING_KEY);
+    await flushSpaceOnce(other, ops);
   } catch (e) { /* 次の機会に送る */ }
-  otherFlushBusy = false;
+  flushBusy = false;
+  renderSyncBar();
+  if (flushAgain || loadPending().length) {
+    flushAgain = false;
+    flushPending();
+  }
 }
 
 function setupSpaceSwitch() {
   document.body.classList.toggle('space-personal', IS_PERSONAL);
 }
-// 共通/個人を切り替える。ファイル名などを読み込み時に決めているので、画面を開き直す。
-// 開き直す前に今の画面を横へ送り出し、開いたあと反対側から出す(SPACE_SLIDE_KEY で向きを渡す)
-var SPACE_SLIDE_KEY = 'kakeiSpaceSlide';
+// 共通/個人を、開き直さずにその場で切り替える。
+// SPACES に、見ていない側のデータと画面の状態(月・開いている行など)を取っておく。起動のあと、
+// もう一方も裏で読んでおく(prefetchOtherSpace)ので、ふつうは待たずに切り替わる
+var SPACES = {};
 var SPACE_SWITCHING = false;
-function switchSpace(personal) {
-  if (personal === IS_PERSONAL || SPACE_SWITCHING) return;
-  SPACE_SWITCHING = true;
+function freshDash() { return { asset: null, savedAt: null, month: null, expanded: {}, openParents: {} }; }
+function stashSpace() {
+  SPACES[spaceId(IS_PERSONAL)] = { config: STATE.config, log: STATE.log, dash: DASH, month: SELECTED_MONTH, homeOpen: HOME_OPEN, hist: HIST_FILTER, week: WEEK_VIEW };
+}
+// 名前の変数を、指定した側のものに差し替える(同期の処理はこの変数を見る)
+function applySpace(personal) {
+  var n = spaceNames(personal);
+  IS_PERSONAL = personal;
+  SPACE_KEY_SUFFIX = personal ? '_personal' : '';
+  LOG_FILE_NAME = n.log; CONFIG_FILE_NAME = n.config; ASSET_FILE_NAME = n.asset; PENDING_KEY = n.pending;
   if (personal) storageSet(SPACE_KEY, 'personal'); else storageRemove(SPACE_KEY);
-  try { sessionStorage.setItem(SPACE_SLIDE_KEY, personal ? 'r' : 'l'); } catch (e) { /* 動きが出ないだけ */ }
-  if (sheetQuiet()) { location.reload(); return; }
+  document.body.classList.toggle('space-personal', personal);
+  document.body.removeAttribute('data-mood'); // 光の色は、ホームを作るときに決め直す
+}
+function restoreSpace(c) {
+  STATE.config = c.config; STATE.log = c.log;
+  DASH = c.dash || freshDash();
+  HOME_OPEN = c.homeOpen || {}; HIST_FILTER = c.hist || ''; WEEK_VIEW = c.week || null;
+  SELECTED_MONTH = c.month && logMonths().indexOf(c.month) !== -1 ? c.month : localMonthKey(new Date());
+  EDITING_ID = null;
+}
+function showSpace() {
+  ENTER = true;
+  window.scrollTo(0, 0);
+  if (VIEW === 'dash') showDashboard(false); else render();
+  renderSyncBar();
+}
+function slideApp(from, to, ms) {
   var app = document.getElementById('app');
-  app.style.transition = 'transform .18s ease-in, opacity .18s ease-in';
-  app.style.transform = 'translateX(' + (personal ? '-' : '') + '46%)';
-  app.style.opacity = '0';
-  setTimeout(function() { location.reload(); }, 170);
+  if (sheetQuiet()) { app.style.transition = ''; app.style.transform = ''; app.style.opacity = ''; return Promise.resolve(); }
+  if (from !== null) { app.style.transition = 'none'; app.style.transform = 'translateX(' + from + ')'; app.style.opacity = '0'; void app.offsetWidth; }
+  app.style.transition = 'transform ' + ms + 'ms ' + (to ? 'ease-in' : 'cubic-bezier(.2,.8,.2,1)') + ', opacity ' + ms + 'ms';
+  app.style.transform = to ? 'translateX(' + to + ')' : '';
+  app.style.opacity = to ? '0' : '';
+  return new Promise(function(done) { setTimeout(function() { if (!to) app.style.transition = ''; done(); }, ms); });
+}
+async function switchSpace(personal) {
+  if (personal === IS_PERSONAL || SPACE_SWITCHING || !STATE.config) return;
+  SPACE_SWITCHING = true;
+  var out = personal ? '-40%' : '40%', into = personal ? '40%' : '-40%';
+  await slideApp(null, out, 140);
+  stashSpace();
+  var prev = IS_PERSONAL;
+  applySpace(personal);
+  var cached = SPACES[spaceId(personal)];
+  try {
+    if (cached) {
+      restoreSpace(cached);
+    } else {
+      document.getElementById('app').innerHTML = '<div class="loading">読み込み中...</div>';
+      await slideApp(into, '', 200);
+      var data = await getInitialData(personal);
+      restoreSpace({ config: data.config, log: data.log });
+    }
+    showSpace();
+    if (cached) await slideApp(into, '', 240);
+    loadAssetInBackground(false);
+    flushPending();
+    flushOtherSpace();
+    if (cached) refreshQuietly();
+  } catch (err) {
+    // 読めなかったら、元の側に戻す
+    applySpace(prev);
+    restoreSpace(SPACES[spaceId(prev)]);
+    showSpace();
+    slideApp(null, '', 1);
+    showToast(err.message || String(err), true);
+  }
+  SPACE_SWITCHING = false;
+}
+// 切り替えた直後は取っておいたデータを出しているので、裏で読み直して、違っていたら作り直す
+function refreshQuietly() {
+  var personal = IS_PERSONAL;
+  getInitialData(personal).then(function(d) {
+    if (IS_PERSONAL !== personal) return;
+    var changed = JSON.stringify(d.log) !== JSON.stringify(STATE.log) || JSON.stringify(d.config) !== JSON.stringify(STATE.config);
+    STATE.config = d.config; STATE.log = d.log;
+    if (changed && canRerender()) render();
+  }).catch(function() { /* 取っておいたデータのまま */ });
+  loadAssetInBackground(true);
+}
+// 起動のあと、見ていない側も裏で読んでおく。個人を一度も開いていない端末では、何もしない(フォルダを勝手に作らない)
+async function prefetchOtherSpace() {
+  var other = !IS_PERSONAL, k = spaceId(other), n = spaceNames(other);
+  if (other) { var ids = loadFileIds(); if (!ids[n.log] || !ids[n.config]) return; }
+  try {
+    var d = await getInitialData(other);
+    if (IS_PERSONAL === other || SPACES[k]) return;
+    SPACES[k] = { config: d.config, log: d.log, dash: freshDash() };
+    var r = await Promise.all([readJson(n.asset), fileModifiedTime(n.asset)]);
+    if (IS_PERSONAL !== other && SPACES[k] && SPACES[k].dash && !SPACES[k].dash.asset) { SPACES[k].dash.asset = r[0]; SPACES[k].dash.savedAt = r[1]; }
+  } catch (e) { /* 切り替えたときに読む */ }
 }
 document.addEventListener('click', function(e) {
   var b = e.target.closest && e.target.closest('[data-spsw]');
@@ -1262,14 +1368,17 @@ function budgetUsage(category, month, exceptId, byDay) {
   return sum;
 }
 // ホームを出したあと、PCのデータを裏で読む。読めたらホームを作り直す(読めなくても何もしない)
-var ASSET_BG_LOADING = false;
+var ASSET_BG_LOADING = {};
 function loadAssetInBackground(force) {
-  if (ASSET_BG_LOADING || (DASH.asset && !force)) return;
-  ASSET_BG_LOADING = true;
-  Promise.all([readJson(ASSET_FILE_NAME), fileModifiedTime(ASSET_FILE_NAME)]).then(function(r) {
-    DASH.asset = r[0]; DASH.savedAt = r[1];
-    if (VIEW !== 'dash') render();
-  }).catch(function() { /* 共有されていないなど。スマホの入力だけで数える */ }).then(function() { ASSET_BG_LOADING = false; });
+  var personal = IS_PERSONAL, k = spaceId(personal), n = spaceNames(personal), dash = DASH;
+  if (ASSET_BG_LOADING[k] || (DASH.asset && !force)) return;
+  ASSET_BG_LOADING[k] = true;
+  Promise.all([readJson(n.asset), fileModifiedTime(n.asset)]).then(function(r) {
+    // 読んでいる間に切り替わっていたら、取っておいた側に入れるだけで、画面は作り直さない
+    var same = !!dash.asset && !!r[1] && r[1] === dash.savedAt; // PCが保存し直していなければ、作り直さない
+    dash.asset = r[0]; dash.savedAt = r[1];
+    if (!same && IS_PERSONAL === personal && VIEW !== 'dash') render();
+  }).catch(function() { /* 共有されていないなど。スマホの入力だけで数える */ }).then(function() { ASSET_BG_LOADING[k] = false; });
 }
 
 // お米枠: 開始月から毎月 riceBudget ずつたまり、お米代の分だけ減る(使わなかった分は翌月に繰り越す)
@@ -1966,8 +2075,10 @@ function renderSettings() {
 async function refreshData() {
   var btn = document.getElementById('refreshBtn');
   if (btn) btn.disabled = true;
+  var personal = IS_PERSONAL;
   try {
-    var data = await getInitialData();
+    var data = await getInitialData(personal);
+    if (IS_PERSONAL !== personal) return;
     STATE.config = data.config;
     STATE.log = data.log;
     render();
@@ -1975,6 +2086,7 @@ async function refreshData() {
     flushPending({ allowLogin: true });
   } catch (err) {
     if (btn) btn.disabled = false;
+    if (IS_PERSONAL !== personal) return;
     alert(err.message || String(err));
   }
 }
@@ -2294,12 +2406,14 @@ async function fileModifiedTime(name) {
 async function showDashboard(forceReload) {
   if (!DASH.asset || forceReload) {
     document.getElementById('app').innerHTML = '<div class="loading">資産データを読み込み中...</div>';
+    var personal = IS_PERSONAL, dash = DASH;
     try {
       var results = await Promise.all([readJson(ASSET_FILE_NAME), fileModifiedTime(ASSET_FILE_NAME)]);
-      DASH.asset = results[0];
-      DASH.savedAt = results[1];
+      dash.asset = results[0];
+      dash.savedAt = results[1];
+      if (IS_PERSONAL !== personal) return;
     } catch (err) {
-      if (VIEW !== 'dash') return;
+      if (VIEW !== 'dash' || IS_PERSONAL !== personal) return;
       document.getElementById('app').innerHTML =
         '<div class="card login-box"><p>' + escapeHtml(err.message || String(err)) +
         (IS_PERSONAL ? '' : '<br>(ダッシュボードは「資産データ.json」を共有されたアカウントだけが見られます)') + '</p>' +
@@ -3007,8 +3121,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02';
+var APP_VERSION = '2026-12-02-2';
 var CHANGELOG = [
+  { version: '2026-12-02-2', title: '共通と個人が、すぐ切り替わるようになりました', items: [
+    '切り替えるたびに読み込み直していたのをやめました。開いたときに両方を読んでおくので、払うとすぐ切り替わります',
+    '切り替える前に見ていた月や、開いていた行は、戻ったときにそのままです'
+  ] },
   { version: '2026-12-02', title: '共通と個人を、左右のスワイプで切り替えられます', items: [
     '画面を左へ払うと「個人」、右へ払うと「共通」に切り替わります。画面の上の「共通|個人」を押しても切り替わります',
     '「個人」のときは、ボタンや後ろの光が緑になります(「共通」は青)',
@@ -3263,19 +3381,12 @@ async function boot() {
     STATE.log = data.log;
     document.getElementById('tabs').hidden = false;
     render();
-    var slide = null;
-    try { slide = sessionStorage.getItem(SPACE_SLIDE_KEY); sessionStorage.removeItem(SPACE_SLIDE_KEY); } catch (e) { /* 動きが出ないだけ */ }
-    if (slide) {
-      var appEl = document.getElementById('app');
-      appEl.classList.add(slide === 'r' ? 'from-r' : 'from-l');
-      setTimeout(function() { appEl.classList.remove('from-r', 'from-l'); }, 450);
-      showToast(IS_PERSONAL ? '個人の家計を表示しています' : '共通の家計を表示しています');
-    }
     loadAssetInBackground(false);
     showWhatsNew(false);
     rememberLoginHint();
     flushPending({ allowLogin: true });
     flushOtherSpace();
+    prefetchOtherSpace();
   } catch (err) {
     document.getElementById('app').innerHTML =
       '<div class="card login-box"><p>' + escapeHtml(err.message || String(err)) + '</p>' +
