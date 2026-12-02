@@ -2853,6 +2853,62 @@ function plSpan(from, to) {
   var y = Math.floor(d / 12), mo = d % 12;
   return (y ? y + '年' : '') + (mo ? mo + 'か月' : '');
 }
+/* 借金の返済(個人用。PCアプリが資産データの debts に持つ。スマホは見るだけ)
+   返した額 = baseBalance + 毎月の返済 ×(baseDate より後に来た返済日の回数)+ まとめて返した分。
+   見込み: 毎月の返済を続け、先に終わった借金の分は、次の借金に回す(PC版と同じ) */
+function debtPlan(a) {
+  var today = ymd(new Date()), cur = today.slice(0, 7);
+  function dayOf(d) { var n = Number(d.transferDay) || 25; return (n < 10 ? '0' : '') + n; }
+  var items = (a.debts || []).map(function(d) {
+    var goal = Number(d.goal) || 0, per = Number(d.monthly) || 0, paid = Number(d.baseBalance) || 0;
+    if (per > 0) {
+      for (var i = monthIdx(d.baseDate.slice(0, 7)); i <= monthIdx(cur); i++) {
+        var dt = monthFromIdx(i) + '-' + dayOf(d);
+        if (dt > d.baseDate && dt <= today) paid += per;
+      }
+    }
+    (d.payments || []).forEach(function(p) { if (p.date <= today) paid += Number(p.amount) || 0; });
+    paid = Math.min(paid, goal);
+    return { d: d, name: d.name, goal: goal, paid: paid, left: Math.max(0, goal - paid), per: per, finish: null };
+  });
+  var rest = items.map(function(x) { return x.left; });
+  items.forEach(function(x, i) { if (rest[i] <= 0) x.finish = 'done'; });
+  var totalPer = items.reduce(function(s, x) { return s + x.per; }, 0), m = cur, n = 0;
+  while (totalPer > 0 && rest.some(function(r) { return r > 0; }) && n < 1200) {
+    var skip = m === cur && items.every(function(x) { return today >= m + '-' + dayOf(x.d); });
+    if (!skip) {
+      var pool = totalPer;
+      for (var i = 0; i < items.length && pool > 0; i++) {
+        if (rest[i] <= 0) continue;
+        var pay = Math.min(rest[i], pool);
+        rest[i] -= pay; pool -= pay;
+        if (rest[i] <= 0) items[i].finish = m;
+      }
+    }
+    m = plAddMonths(m, 1); n++;
+  }
+  var last = null;
+  items.forEach(function(x) { if (x.finish && x.finish !== 'done' && (!last || x.finish > last)) last = x.finish; });
+  return { items: items, left: items.reduce(function(s, x) { return s + x.left; }, 0), goal: items.reduce(function(s, x) { return s + x.goal; }, 0),
+    per: totalPer, finish: items.every(function(x) { return x.finish; }) ? last : null, cur: cur };
+}
+function debtCardHtml(a) {
+  if (!a.debts || !a.debts.length) return '';
+  var p = debtPlan(a), paid = p.goal - p.left, pct = p.goal > 0 ? Math.min(100, paid / p.goal * 100) : 0;
+  var g = '<h2>借金の返済</h2><div class="goal-bar"><i style="width:' + pct.toFixed(1) + '%"></i></div>' +
+    '<div class="goal-row"><span>返した額 ' + fmtYen(paid) + '(' + Math.floor(pct) + '%)</span><span>全部で ' + fmtYen(p.goal) + '</span></div>';
+  if (p.left <= 0) g += '<div class="goal-big">すべて返し終わりました</div>';
+  else {
+    g += '<div class="goal-big">あと ' + fmtYen(p.left) + '</div>';
+    if (p.finish) g += '<div class="pl-note">毎月 ' + fmtYen(p.per) + ' のままなら、' + p.finish.slice(0, 4) + '年' + plMonthName(p.finish) + 'ごろに返し終わる見込み(あと' + plSpan(p.cur, p.finish) + ')</div>';
+  }
+  p.items.forEach(function(x) {
+    g += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">' +
+      (x.left <= 0 ? '<b style="color:var(--good);">完済</b>' : 'あと <b>' + fmtYen(x.left) + '</b>' + (x.finish ? '(' + x.finish.slice(0, 4) + '年' + plMonthName(x.finish) + 'ごろ)' : '')) + '</span></div>';
+  });
+  g += '<div class="pl-note">まとめて返した分は、PCアプリで記録すると残りが減ります。</div>';
+  return '<div class="card">' + g + '</div>';
+}
 function pledgeCardsHtml(a, month, t) {
   var people = plAllowancePeople(a);
   if (!people.length) return '';
@@ -3083,7 +3139,7 @@ function renderDashboard() {
       spark + '</div>' +
     '</div>' +
     '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体', fmtYen(t.totalSpend)) + '</div>' +
-    pledgeCardsHtml(a, month, t) +
+    pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
     '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
@@ -3136,8 +3192,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02-3';
+var APP_VERSION = '2026-12-02-4';
 var CHANGELOG = [
+  { version: '2026-12-02-4', title: '返済の残りと、返し終わる時期が見られます', items: [
+    'PCアプリに返済の予定を入れてあると、資産の画面に、あといくらで、いつごろ返し終わるかが出ます'
+  ] },
   { version: '2026-12-02-3', title: 'いくつかのカテゴリを、1つの予算でまとめて見られます', items: [
     'PCアプリの「予算」で、親カテゴリに「まとめた予算」を入れると、中のカテゴリの支払いを合わせて、ホームに1行で出ます',
     '行を押すと、中のカテゴリごとの額が出ます。入力のときは、まとめた予算の残りが出ます'
