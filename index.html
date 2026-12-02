@@ -540,7 +540,7 @@ var SHARED_LOG_FILE_NAME = '入力アプリ_ログ.json';
 var PERSONAL_LOG_FILE_NAME = '個人_入力ログ.json';
 var LOG_FILE_NAME = IS_PERSONAL ? PERSONAL_LOG_FILE_NAME : SHARED_LOG_FILE_NAME;
 var CONFIG_FILE_NAME = IS_PERSONAL ? '個人_入力設定.json' : '入力アプリ_config.json';
-// PCアプリの個人用の初期カテゴリと同じ。予算はPCアプリで設定すると上書きされる
+// PCアプリの個人用の初期カテゴリと同じ。PCアプリを使わない人は、設定の「カテゴリと予算」で変える(savePhoneCats)。PCアプリで設定すると上書きされる
 var PERSONAL_DEFAULT_CONFIG = {
   payers: ['自分'],
   paymentMethods: ['カード', '現金'],
@@ -1868,7 +1868,7 @@ function renderHome() {
     (ins.length ? '<div class="ins">' + ins.join('') + '</div>' : '') +
     (quick.length ? '<div class="quick">' + quick.join('') + '</div>' : '') +
     (rows ? '<div class="list blist' + (quick.length ? '' : ' lift') + '">' + rows + '</div>'
-      : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。PCアプリで予算を設定すると、ここに表示されます</div></div>') +
+      : '<div class="card"><div class="empty-note">予算のあるカテゴリがまだありません。' + (IS_PERSONAL && PC_MANAGED !== true ? '「設定」の「カテゴリと予算」で予算を入れると、ここに表示されます' : 'PCアプリで予算を設定すると、ここに表示されます') + '</div></div>') +
     (otherRows ? '<div class="section-label"><span>予算のないカテゴリ(使用金額)</span></div><div class="list" style="margin-top:0;">' + otherRows + '</div>' : '');
 
   document.getElementById('monthSelect').addEventListener('change', function() {
@@ -2053,6 +2053,7 @@ function renderSettings() {
       '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
     '<div class="section-label"><span>表示する家計</span></div>' +
     '<div class="sgrp">' + seg('space', [['shared', 'people', '共通'], ['personal', 'user', '個人']], IS_PERSONAL ? 'personal' : 'shared', true) + '</div>' +
+    (IS_PERSONAL ? catSettingsHtml() : '') +
     '<div class="section-label"><span>アプリ</span></div>' +
     '<div class="sgrp">' +
       '<div class="srow"><span class="l">' + icon('user', 20) + 'Googleアカウント</span><span class="r">' + escapeHtml(mail || 'ログイン中') + '</span></div>' +
@@ -2072,6 +2073,7 @@ function renderSettings() {
       switchSpace(b.dataset.space === 'personal');
     });
   });
+  bindCatSettings();
   document.getElementById('settingsRefresh').addEventListener('click', async function() {
     await refreshData();
     showToast('読み込み直しました');
@@ -2083,10 +2085,439 @@ function renderSettings() {
   enterFx();
 }
 
+/* ---------- 個人用: カテゴリと予算をスマホで決める ----------
+   2通りある。
+   ・PCアプリを使っていない人(自分の「個人_資産データ.json」がない人): 設定ファイルをスマホが丸ごと作る(savePhoneCats)。
+     親と子を分けない形(parent = name)。予算のあるものだけ categories に入れる(PCの書き出しと同じ決まり)
+   ・PCアプリを使っている人: 元のデータはPCアプリが持ち、保存のたびに設定ファイルを書き直す。スマホは、設定ファイルを
+     自分で書き換えたうえで、変えた内容を phoneEdits に足す(savePcEdits)。PCアプリが次に開いたときにそれを取り込む。
+     できるのは、カテゴリの追加・名前・予算と、まとめた予算の名前・額だけ(消す・並べ替え・まとめ直しはPCアプリで)。
+     設定ファイルに phoneEdit: 1 の印(取り込める版のPCアプリが書く)があるときだけ出す */
+var PC_MANAGED = null;      // null: まだ調べていない / true: PCアプリで設定している / false: スマホで設定する
+var PC_MANAGED_BUSY = false, PC_MANAGED_ERROR = '';
+var CAT_NAME_MAX = 20;
+async function checkPcManaged(force) {
+  if (IS_PERSONAL && DASH.asset) { PC_MANAGED = true; return true; }
+  if (PC_MANAGED !== null && !force) return PC_MANAGED;
+  PC_MANAGED = !!(await searchDriveId(spaceNames(true).asset, " and 'me' in owners"));
+  return PC_MANAGED;
+}
+// スマホで扱う形。cats: [{name, group, budget, weeklyBudget}]、groups: [{name, budget}]
+// group は「まとめた予算」の名前(入っていなければ '')。まとめた予算に入れたカテゴリは、自分の予算を持たない。
+// 設定ファイルでは、PCの書き出しと同じく、まとめた予算は { parent: 名前, name: 名前, budget, members: [中のカテゴリ] } の行、
+// 中のカテゴリは allCategories の parent がまとめた予算の名前になる
+function phoneGroups(config) {
+  return (config.categories || []).filter(function(c) { return !!c.members; }).map(function(c) { return { name: c.name, budget: c.budget > 0 ? c.budget : 0 }; });
+}
+function phoneCats(config) {
+  var byName = {}, groupOf = {};
+  (config.categories || []).forEach(function(c) {
+    if (c.members) c.members.forEach(function(m) { groupOf[m] = c.name; }); else byName[c.name] = c;
+  });
+  return (config.allCategories || config.categories || []).filter(function(c) { return !c.members; }).map(function(c) {
+    var b = byName[c.name] || {}, g = groupOf[c.name] || '';
+    // lock: PCアプリでしか予算を変えられない理由(積立から払う・周期の予算・スマホに出さない設定)
+    var lock = (config.pcOnly && config.pcOnly[c.name]) || (config.funds && config.funds[c.name] ? '積立から払う' : '');
+    return { name: c.name, parent: c.parent, group: g, lock: lock, budget: !g && b.budget > 0 ? b.budget : 0, weeklyBudget: !g && b.weeklyBudget > 0 ? b.weeklyBudget : 0 };
+  });
+}
+// まとめた予算ごとの、中のカテゴリの名前(予算が0のもの、中が空のものは入れない)
+function groupMembers(cats, groups) {
+  var budget = {}, live = {};
+  groups.forEach(function(g) { if (g.budget > 0) budget[g.name] = g.budget; });
+  cats.forEach(function(c) { if (c.group && budget[c.group]) (live[c.group] = live[c.group] || []).push(c.name); });
+  return { budget: budget, members: live };
+}
+function configWithCats(config, cats, groups) {
+  var gm = groupMembers(cats, groups);
+  var next = Object.assign({}, config);
+  next.allCategories = cats.map(function(c) { return { parent: gm.members[c.group] ? c.group : c.name, name: c.name }; });
+  var out = [], done = {};
+  cats.forEach(function(c) {
+    if (gm.members[c.group]) {
+      // まとめた予算の行は、中の最初のカテゴリの位置に置く
+      if (!done[c.group]) { done[c.group] = true; out.push({ parent: c.group, name: c.group, budget: gm.budget[c.group], members: gm.members[c.group] }); }
+      return;
+    }
+    if (!(c.budget > 0)) return;
+    var o = { parent: c.name, name: c.name, budget: c.budget };
+    if (c.weeklyBudget > 0) o.weeklyBudget = c.weeklyBudget;
+    out.push(o);
+  });
+  next.categories = out;
+  next.updatedAt = new Date().toISOString();
+  next.editedOn = 'phone';
+  return next;
+}
+function catSettingsHtml() {
+  var label = '<div class="section-label"><span>カテゴリと予算</span></div>';
+  if (PC_MANAGED === null) {
+    return label + '<div class="sgrp"><div class="srow"><span class="l" style="font-weight:400; color:var(--muted);">' +
+      escapeHtml(PC_MANAGED_ERROR ? '確認できませんでした。「データを読み込み直す」を押してください' : '確認しています...') + '</span></div></div>';
+  }
+  var pc = PC_MANAGED;
+  if (pc && STATE.config.phoneEdit !== 1) {
+    return label + '<div class="sgrp"><div class="srow"><span class="l" style="font-weight:400; color:var(--muted); line-height:1.7;">PCアプリの「予算」で設定します。PCアプリを一度開くと、スマホからも変えられるようになります</span></div></div>';
+  }
+  var cats = phoneCats(STATE.config), groups = phoneGroups(STATE.config);
+  var gm = groupMembers(cats, groups);
+  var total = cats.reduce(function(s, c) { return s + c.budget; }, 0) + Object.keys(gm.members).reduce(function(s, g) { return s + gm.budget[g]; }, 0);
+  var waiting = pc ? (STATE.config.phoneEdits || []).length : 0;
+  // PCアプリを使っている人は、スマホに出さない予算もあるので、合計は出さない
+  return '<div class="section-label"><span>カテゴリと予算</span>' + (pc ? '' : '<span class="num">1か月の合計 ' + fmtYen(total) + '</span>') + '</div>' +
+    (waiting ? '<div style="font-size:12px; color:var(--warn); margin:-2px 26px 8px; line-height:1.7;">スマホで変えた ' + waiting + '件 は、次にPCアプリを開いたときに、PCアプリにも入ります</div>' : '') +
+    '<div class="sgrp">' + cats.map(function(c, i) {
+      var r = c.lock ? escapeHtml(c.lock) : c.group ? '「' + escapeHtml(c.group) + '」でまとめて' : (c.budget > 0 ? '月 ' + fmtYen(c.budget) + (c.weeklyBudget > 0 ? '<br>週 ' + fmtYen(c.weeklyBudget) : '') : '予算なし');
+      return '<button type="button" class="srow" data-cat-edit="' + i + '"><span class="l">' + catIcon(c.name, 16) + '<span>' + escapeHtml(c.name) + '</span></span>' +
+        '<span class="r"><span class="num">' + r + '</span>' + icon('arrow', 14) + '</span></button>';
+    }).join('') +
+    '<button type="button" class="srow" id="catAddBtn"><span class="l" style="color:var(--tab-on);">' + icon('plus', 20) + 'カテゴリを追加</span></button>' +
+    '</div>' +
+    '<div style="font-size:12px; color:var(--muted); margin:-6px 26px 4px; line-height:1.7;">カテゴリを押すと、名前と予算を変えられます。予算を入れたカテゴリは、ホームに残りが出ます' +
+      (pc ? '。消す・並べ替え・まとめ直しは、PCアプリの「予算」でできます' : '') + '</div>' +
+    (pc && !groups.length ? '' :
+    '<div class="section-label"><span>まとめた予算</span></div>' +
+    '<div class="sgrp">' + groups.map(function(g, i) {
+      var n = (gm.members[g.name] || []).length;
+      return '<button type="button" class="srow" data-group-edit="' + i + '"><span class="l">' + catIcon(g.name, 16) + '<span>' + escapeHtml(g.name) + '</span></span>' +
+        '<span class="r"><span class="num">月 ' + fmtYen(g.budget) + '<br>' + n + 'カテゴリ</span>' + icon('arrow', 14) + '</span></button>';
+    }).join('') +
+    (pc ? '' : '<button type="button" class="srow" id="groupAddBtn"><span class="l" style="color:var(--tab-on);">' + icon('plus', 20) + 'まとめた予算を追加</span></button>') +
+    '</div>' +
+    '<div style="font-size:12px; color:var(--muted); margin:-6px 26px 4px; line-height:1.7;">' + (pc ? '押すと、名前と1か月の予算を変えられます' : 'いくつかのカテゴリを、1つの予算で見たいときに使います(例: カフェ・遊び・旅行を「娯楽費」で月1万円)') + '</div>');
+}
+function bindCatSettings() {
+  if (!IS_PERSONAL) return;
+  if (PC_MANAGED === null && !PC_MANAGED_BUSY && !PC_MANAGED_ERROR) {
+    PC_MANAGED_BUSY = true;
+    checkPcManaged().catch(function() { PC_MANAGED_ERROR = 'error'; }).then(function() {
+      PC_MANAGED_BUSY = false;
+      if (VIEW === 'settings' && IS_PERSONAL && !SHEET) renderSettings();
+    });
+  }
+  document.querySelectorAll('#app [data-cat-edit]').forEach(function(b) {
+    b.addEventListener('click', function() { openCatEdit(Number(b.dataset.catEdit)); });
+  });
+  var add = document.getElementById('catAddBtn');
+  if (add) add.addEventListener('click', function() { openCatEdit(-1); });
+  document.querySelectorAll('#app [data-group-edit]').forEach(function(b) {
+    b.addEventListener('click', function() { openGroupEdit(Number(b.dataset.groupEdit)); });
+  });
+  var gadd = document.getElementById('groupAddBtn');
+  if (gadd) gadd.addEventListener('click', function() { openGroupEdit(-1); });
+}
+// 保存して、設定の画面を作り直す(カテゴリとまとめた予算の画面で共通)。reopen は、保存のあとに開き直す処理(並べ替えのあと)
+async function saveFromSheet(formId, saveBtnId, restore, cats, groups, rename, done, reopen, pcOps) {
+  document.querySelectorAll('#' + formId + ' button, #' + formId + ' input, #' + formId + ' select').forEach(function(b) { b.disabled = true; });
+  var label = document.getElementById(saveBtnId).textContent;
+  document.getElementById(saveBtnId).textContent = '保存しています...';
+  try {
+    if (pcOps) await savePcEdits(pcOps, rename); else await savePhoneCats(cats, groups, rename);
+  } catch (err) {
+    // 入れた内容は残したまま、もう一度押せるようにする
+    if (SHEET === 'cat' && document.getElementById(saveBtnId)) {
+      document.querySelectorAll('#' + formId + ' button, #' + formId + ' input, #' + formId + ' select').forEach(function(b) { b.disabled = false; });
+      document.getElementById(saveBtnId).textContent = label;
+      if (restore) restore();
+    }
+    showToast(err.message || String(err), true);
+    return;
+  }
+  if (SHEET === 'cat') { if (reopen) reopen(); else closeSheet(); }
+  if (VIEW === 'settings' && IS_PERSONAL) renderSettings();
+  showToast(done);
+}
+function readYenInput(id, what) {
+  var raw = document.getElementById(id).value.trim();
+  if (raw === '') return 0;
+  var n = Number(raw);
+  if (!isFinite(n) || n < 0 || Math.floor(n) !== n) throw new Error(what + 'は、0以上の整数で入れてください');
+  return n;
+}
+function checkNewName(name, cats, groups, skipCat, skipGroup) {
+  if (!name) throw new Error('名前を入れてください');
+  if (name.length > CAT_NAME_MAX) throw new Error('名前は' + CAT_NAME_MAX + '文字までです');
+  // PCアプリが書いた設定では、親カテゴリの名前(サブスクなど)や「振替」も使えない
+  var parents = (STATE.config.allCategories || []).some(function(x) { return x.parent === name && x.name !== name && !(skipGroup >= 0 && groups[skipGroup] && groups[skipGroup].name === name); });
+  if (name === '振替' || parents || cats.some(function(x, i) { return i !== skipCat && x.name === name; }) || groups.some(function(x, i) { return i !== skipGroup && x.name === name; })) {
+    throw new Error('「' + name + '」は、もうあります');
+  }
+}
+function openCatEdit(index) {
+  var cats = phoneCats(STATE.config), groups = phoneGroups(STATE.config);
+  var isNew = index < 0;
+  var c = isNew ? { name: '', group: '', lock: '', budget: 0, weeklyBudget: 0 } : cats[index];
+  if (!c) return;
+  var pc = PC_MANAGED === true;
+  var noBudget = !!(c.group || c.lock);
+  var used = isNew ? 0 : STATE.log.filter(function(e) { return e.category === c.name; }).length;
+  openSheet('cat',
+    '<div class="grab"></div><div class="sheet-head"><span>' + (isNew ? 'カテゴリを追加' : 'カテゴリを変える') + '</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
+    '<form id="catForm" autocomplete="off" novalidate>' +
+      '<div class="field"><label for="c_name">名前</label><input type="text" id="c_name" maxlength="' + CAT_NAME_MAX + '" value="' + escapeHtml(c.name) + '" placeholder="例: カフェ"></div>' +
+      (isNew && groups.length ? '<div class="field"><label for="c_group">まとめた予算に入れる</label><select id="c_group"><option value="">入れない</option>' +
+        groups.map(function(g) { return '<option value="' + escapeHtml(g.name) + '">' + escapeHtml(g.name) + '</option>'; }).join('') + '</select></div>' : '') +
+      (noBudget ? '' : '<div id="c_budgetBox">' +
+      '<div class="field"><label for="c_budget">1か月の予算(円)</label><input type="number" id="c_budget" inputmode="numeric" min="0" step="1" value="' + (c.budget || '') + '" placeholder="なし"></div>' +
+      '<div class="field"><label for="c_weekly">1週間の予算(円)・使う人だけ</label><input type="number" id="c_weekly" inputmode="numeric" min="0" step="1" value="' + (c.weeklyBudget || '') + '" placeholder="なし"></div></div>') +
+      '<div style="font-size:12px; color:var(--muted); margin:8px 2px 14px; line-height:1.7;">' +
+        (c.lock ? 'このカテゴリの予算は、PCアプリの「予算」で変えます(' + escapeHtml(c.lock) + ')'
+          : c.group ? 'まとめた予算「' + escapeHtml(c.group) + '」に入っています。' + (pc ? 'まとめから外すのは、PCアプリの「予算」でできます' : 'このカテゴリだけの予算を持たせたいときは、「まとめた予算」の画面でチェックを外してください')
+          : '予算を空にすると、記録はできて、ホームの予算には出ません。1週間の予算を入れると、今週(月曜〜日曜)の残りも出ます') +
+        (used ? '<br>名前を変えると、これまでの記録 ' + used + '件 も新しい名前になります' : '') + '</div>' +
+      '<button type="submit" class="btn" id="catSaveBtn">保存</button>' +
+      (isNew || pc ? '' :
+        '<div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">' +
+          '<button type="button" class="btn ghost" id="catUpBtn"' + (index === 0 ? ' disabled' : '') + '>上へ</button>' +
+          '<button type="button" class="btn ghost" id="catDownBtn"' + (index === cats.length - 1 ? ' disabled' : '') + '>下へ</button>' +
+        '</div>' +
+        '<button type="button" class="btn danger" id="catDeleteBtn">このカテゴリを消す</button>') +
+    '</form>');
+  bindSheetCommon();
+  // まとめた予算に入れるときは、このカテゴリだけの予算は持たないので、欄を隠す
+  var groupSel = document.getElementById('c_group');
+  if (groupSel) groupSel.addEventListener('change', function() { document.getElementById('c_budgetBox').style.display = groupSel.value ? 'none' : ''; });
+  function restore() {
+    if (isNew || pc) return;
+    document.getElementById('catUpBtn').disabled = index === 0;
+    document.getElementById('catDownBtn').disabled = index === cats.length - 1;
+  }
+  function save(nextCats, rename, done, reopen) {
+    return saveFromSheet('catForm', 'catSaveBtn', restore, nextCats, groups, rename, done, reopen === undefined ? null : function() { openCatEdit(reopen); });
+  }
+  document.getElementById('catForm').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var name, budget, weekly;
+    try {
+      name = document.getElementById('c_name').value.trim();
+      checkNewName(name, cats, groups, index, -1);
+      var group = isNew ? (groupSel ? groupSel.value : '') : c.group;
+      budget = noBudget || group ? 0 : readYenInput('c_budget', '1か月の予算');
+      weekly = noBudget || group ? 0 : readYenInput('c_weekly', '1週間の予算');
+      if (weekly > 0 && !(budget > 0)) throw new Error('1週間の予算を使うときは、1か月の予算も入れてください');
+      if (weekly > budget) throw new Error('1週間の予算が、1か月の予算を超えています');
+    } catch (err) { showToast(err.message, true); return; }
+    var rename = !isNew && name !== c.name ? { from: c.name, to: name } : null;
+    if (pc) {
+      // PCアプリを使っている人: 変えたところだけを、PCアプリに渡す形で保存する
+      var ops = [];
+      if (isNew) ops.push({ type: 'add', name: name, group: group });
+      if (rename) ops.push({ type: 'rename', from: c.name, to: name });
+      if (!noBudget && !group && (budget !== c.budget || weekly !== c.weeklyBudget)) ops.push({ type: 'budget', name: name, budget: budget, weeklyBudget: weekly });
+      if (!ops.length) { closeSheet(); return; }
+      saveFromSheet('catForm', 'catSaveBtn', restore, null, null, rename, isNew ? '追加しました' : '保存しました', null, ops);
+      return;
+    }
+    var next = cats.slice();
+    var item = { name: name, group: group, budget: budget, weeklyBudget: weekly };
+    if (isNew) next.push(item); else next[index] = item;
+    save(next, rename, isNew ? '追加しました' : '保存しました');
+  });
+  if (isNew || pc) return;
+  function move(d) {
+    var next = cats.slice(), j = index + d;
+    if (j < 0 || j >= next.length) return;
+    next[index] = cats[j]; next[j] = cats[index];
+    save(next, null, d < 0 ? '上へ動かしました' : '下へ動かしました', j);
+  }
+  document.getElementById('catUpBtn').addEventListener('click', function() { move(-1); });
+  document.getElementById('catDownBtn').addEventListener('click', function() { move(1); });
+  document.getElementById('catDeleteBtn').addEventListener('click', function() {
+    if (cats.length <= 1) { showToast('カテゴリは1つ以上必要です', true); return; }
+    if (!confirm('「' + c.name + '」を消しますか?' + (used ? '\nこれまでの記録 ' + used + '件 は消えずに残ります。' : ''))) return;
+    save(cats.filter(function(x, i) { return i !== index; }), null, '消しました');
+  });
+}
+// まとめた予算(いくつかのカテゴリを、1つの予算で見る)
+function openGroupEdit(index) {
+  var cats = phoneCats(STATE.config), groups = phoneGroups(STATE.config);
+  var isNew = index < 0;
+  var g = isNew ? { name: '', budget: 0 } : groups[index];
+  var pc = PC_MANAGED === true;
+  if (!g || (pc && isNew)) return;
+  // ほかのまとめた予算に入っているカテゴリは、ここでは選べない
+  var choices = cats.map(function(c, i) { return { c: c, i: i }; }).filter(function(x) { return !x.c.group || (!isNew && x.c.group === g.name); });
+  openSheet('cat',
+    '<div class="grab"></div><div class="sheet-head"><span>' + (isNew ? 'まとめた予算を追加' : 'まとめた予算を変える') + '</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
+    '<form id="groupForm" autocomplete="off" novalidate>' +
+      '<div class="field"><label for="g_name">名前</label><input type="text" id="g_name" maxlength="' + CAT_NAME_MAX + '" value="' + escapeHtml(g.name) + '" placeholder="例: 娯楽費"></div>' +
+      '<div class="field"><label for="g_budget">1か月の予算(円)</label><input type="number" id="g_budget" inputmode="numeric" min="0" step="1" value="' + (g.budget || '') + '"></div>' +
+      (pc ? '<div style="font-size:12px; color:var(--muted); margin:10px 2px 14px; line-height:1.7;">入っているカテゴリ: ' +
+          escapeHtml(cats.filter(function(c) { return c.group === g.name; }).map(function(c) { return c.name; }).join('、')) +
+          '<br>入れるカテゴリを変える・まとめるのをやめるのは、PCアプリの「予算」でできます</div>' :
+      '<div class="field"><label>入れるカテゴリ</label>' +
+        (choices.length ? choices.map(function(x) {
+          return '<label class="check-row" style="padding:9px 2px;"><input type="checkbox" data-gm="' + x.i + '"' + (!isNew && x.c.group === g.name ? ' checked' : '') + '>' +
+            '<span>' + escapeHtml(x.c.name) + (x.c.budget > 0 ? '<span style="font-weight:400; color:var(--muted);"> (今は 月 ' + fmtYen(x.c.budget) + ')</span>' : '') + '</span></label>';
+        }).join('') : '<div class="empty-note">入れられるカテゴリがありません。先に「カテゴリを追加」で作ってください</div>') +
+      '</div>' +
+      '<div style="font-size:12px; color:var(--muted); margin:8px 2px 14px; line-height:1.7;">入れたカテゴリの支払いを合わせて、この予算と比べます。ホームには、この名前の1行で出ます。入れたカテゴリが持っていた予算はなくなります</div>') +
+      '<button type="submit" class="btn" id="groupSaveBtn">保存</button>' +
+      (isNew || pc ? '' : '<button type="button" class="btn danger" id="groupDeleteBtn">まとめるのをやめる</button>') +
+    '</form>');
+  bindSheetCommon();
+  document.getElementById('groupForm').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var name, budget, picked = {};
+    try {
+      name = document.getElementById('g_name').value.trim();
+      checkNewName(name, cats, groups, -1, index);
+      budget = readYenInput('g_budget', '1か月の予算');
+      if (!(budget > 0)) throw new Error('1か月の予算を入れてください');
+      if (pc) {
+        var ops = [];
+        if (name !== g.name) ops.push({ type: 'renamePool', from: g.name, to: name });
+        if (budget !== g.budget) ops.push({ type: 'pool', name: name, budget: budget });
+        if (!ops.length) { closeSheet(); return; }
+        saveFromSheet('groupForm', 'groupSaveBtn', null, null, null, null, '保存しました', null, ops);
+        return;
+      }
+      document.querySelectorAll('#groupForm [data-gm]').forEach(function(b) { if (b.checked) picked[b.dataset.gm] = true; });
+      if (!Object.keys(picked).length) throw new Error('入れるカテゴリを1つ以上選んでください');
+    } catch (err) { showToast(err.message, true); return; }
+    var nextCats = cats.map(function(c, i) {
+      if (picked[i]) return { name: c.name, group: name, budget: 0, weeklyBudget: 0 };
+      return !isNew && c.group === g.name ? { name: c.name, group: '', budget: 0, weeklyBudget: 0 } : c;
+    });
+    var nextGroups = groups.slice();
+    if (isNew) nextGroups.push({ name: name, budget: budget }); else nextGroups[index] = { name: name, budget: budget };
+    saveFromSheet('groupForm', 'groupSaveBtn', null, nextCats, nextGroups, null, isNew ? '追加しました' : '保存しました');
+  });
+  if (isNew || pc) return;
+  document.getElementById('groupDeleteBtn').addEventListener('click', function() {
+    if (!confirm('「' + g.name + '」でまとめるのをやめますか?\n中のカテゴリと記録は残ります(予算なしになります)。')) return;
+    var nextCats = cats.map(function(c) { return c.group === g.name ? { name: c.name, group: '', budget: 0, weeklyBudget: 0 } : c; });
+    saveFromSheet('groupForm', 'groupSaveBtn', null, nextCats, groups.filter(function(x, i) { return i !== index; }), null, 'まとめるのをやめました');
+  });
+}
+// 書き終えた設定を画面に入れる。名前を変えたときは、そのカテゴリの記録も新しい名前にする(いつもの未送信のしくみで送る)。
+// 書いている間に共通へ切り替わっていても、個人の側だけを触る
+function afterConfigSaved(next, rename) {
+  var n = spaceNames(true);
+  var here = IS_PERSONAL, other = SPACES[spaceId(true)];
+  if (here) STATE.config = next; else if (other) other.config = next;
+  if (!rename) return;
+  var log = here ? STATE.log : (other && other.log) || [];
+  var now = new Date().toISOString();
+  var ops = log.filter(function(e) { return e.category === rename.from; }).map(function(e) {
+    return { opId: crypto.randomUUID(), type: 'update', id: e.id, rec: Object.assign({}, e, { category: rename.to, updatedAt: now }) };
+  });
+  if (!ops.length) return;
+  savePendingOf(n.pending, loadPendingOf(n.pending).concat(ops));
+  var renamed = applyOps(log, ops).log;
+  if (here) STATE.log = renamed; else if (other) other.log = renamed;
+  flushPending({ allowLogin: true });
+}
+// PCアプリを使っていない人: 設定ファイルを丸ごと作り直す
+var CAT_SAVING = false;
+async function savePhoneCats(cats, groups, rename) {
+  if (CAT_SAVING) throw new Error('保存の途中です。少し待ってからもう一度押してください');
+  if (!IS_PERSONAL) throw new Error('個人の画面で変えてください');
+  CAT_SAVING = true;
+  try {
+    if (await checkPcManaged(true)) throw new Error('PCアプリで設定しているので、スマホからは変えられません');
+    var next = configWithCats(STATE.config, cats, groups);
+    await writeJson(spaceNames(true).config, next);
+    afterConfigSaved(next, rename);
+  } finally {
+    CAT_SAVING = false;
+  }
+}
+// PCアプリを使っている人: 設定ファイルの今の中身を読み直し、変えたところだけを当てて、phoneEdits に足して書く。
+// PCアプリが、次に開いたとき(開いていれば、画面に戻ったとき)に phoneEdits を自分のデータに取り込み、設定を書き直す
+async function savePcEdits(ops, rename) {
+  if (CAT_SAVING) throw new Error('保存の途中です。少し待ってからもう一度押してください');
+  if (!IS_PERSONAL) throw new Error('個人の画面で変えてください');
+  CAT_SAVING = true;
+  try {
+    var n = spaceNames(true);
+    var next = await readJson(n.config);
+    if (next.phoneEdit !== 1) throw new Error('PCアプリを一度開いてから、もう一度お試しください');
+    var now = new Date().toISOString();
+    ops = ops.map(function(op) { return Object.assign({ id: crypto.randomUUID(), at: now }, op); });
+    ops.forEach(function(op) { applyEditOp(next, op); });
+    next.phoneEdits = (next.phoneEdits || []).concat(ops);
+    next.updatedAt = now;
+    await writeJson(n.config, next);
+    afterConfigSaved(next, rename);
+  } finally {
+    CAT_SAVING = false;
+  }
+}
+// 1つの変更を、PCアプリが書いた形の設定に当てる(PCアプリの applyPhoneEdit と同じ結果になるようにする)。
+// 当てられないときは、理由を投げる
+function applyEditOp(cfg, op) {
+  var all = cfg.allCategories || (cfg.allCategories = []), rows = cfg.categories || (cfg.categories = []);
+  function taken(name) { return name === '振替' || all.some(function(c) { return c.name === name || c.parent === name; }) || rows.some(function(r) { return r.name === name; }); }
+  function poolRow(name) { return rows.find(function(r) { return r.members && r.name === name; }); }
+  function leaf(name) { return all.find(function(c) { return c.name === name; }); }
+  function moveKey(obj, from, to) { if (obj && obj[from] !== undefined) { obj[to] = obj[from]; delete obj[from]; } }
+  // 行の並びは、PCの書き出しと同じく allCategories の順(まとめた予算の行は、その親の最後のカテゴリのあと)
+  function rowKey(r) {
+    var k = -1;
+    all.forEach(function(c, i) { if (r.members ? c.parent === r.name : c.name === r.name) k = i; });
+    return r.members ? k + 0.5 : k;
+  }
+  if (op.type === 'add') {
+    if (!op.name || taken(op.name)) throw new Error('「' + op.name + '」は、もうあります');
+    var p = op.group ? poolRow(op.group) : null;
+    if (p) {
+      var last = -1;
+      all.forEach(function(c, i) { if (c.parent === p.name) last = i; });
+      all.splice(last + 1, 0, { parent: p.name, name: op.name });
+      p.members.push(op.name);
+    } else {
+      all.push({ parent: op.name, name: op.name });
+    }
+  } else if (op.type === 'budget') {
+    var l = leaf(op.name);
+    if (!l) throw new Error('「' + op.name + '」が見つかりません。読み込み直してください');
+    if ((cfg.pcOnly && cfg.pcOnly[op.name]) || (cfg.funds && cfg.funds[op.name])) throw new Error('「' + op.name + '」の予算は、PCアプリで変えます');
+    var idx = rows.findIndex(function(r) { return !r.members && r.name === op.name; });
+    var pool = poolRow(l.parent);
+    if (op.budget > 0) {
+      var row = Object.assign({}, idx >= 0 ? rows[idx] : {}, { parent: l.parent, name: op.name, budget: op.budget });
+      if (op.weeklyBudget > 0) row.weeklyBudget = op.weeklyBudget; else delete row.weeklyBudget;
+      if (pool) pool.members = pool.members.filter(function(m) { return m !== op.name; }); // 自分の予算を持つと、まとめた予算からは外れる
+      if (idx >= 0) rows[idx] = row;
+      else {
+        var key = rowKey(row), at = rows.findIndex(function(r) { return rowKey(r) > key; });
+        rows.splice(at < 0 ? rows.length : at, 0, row);
+      }
+    } else {
+      if (idx >= 0) rows.splice(idx, 1);
+      if (pool && pool.members.indexOf(op.name) < 0) pool.members.push(op.name); // 予算をなくすと、親のまとめた予算に入る
+    }
+  } else if (op.type === 'rename') {
+    if (!leaf(op.from)) throw new Error('「' + op.from + '」が見つかりません。読み込み直してください');
+    if (!op.to || taken(op.to)) throw new Error('「' + op.to + '」は、もうあります');
+    all.forEach(function(c) { if (c.name === op.from) { if (c.parent === op.from) c.parent = op.to; c.name = op.to; } });
+    rows.forEach(function(r) {
+      if (r.members) r.members = r.members.map(function(m) { return m === op.from ? op.to : m; });
+      else if (r.name === op.from) { if (r.parent === op.from) r.parent = op.to; r.name = op.to; }
+    });
+    moveKey(cfg.funds, op.from, op.to); moveKey(cfg.hints, op.from, op.to); moveKey(cfg.pcOnly, op.from, op.to);
+  } else if (op.type === 'pool') {
+    var pr = poolRow(op.name);
+    if (!pr) throw new Error('「' + op.name + '」が見つかりません。読み込み直してください');
+    pr.budget = op.budget;
+  } else if (op.type === 'renamePool') {
+    var pr2 = poolRow(op.from);
+    if (!pr2) throw new Error('「' + op.from + '」が見つかりません。読み込み直してください');
+    if (!op.to || taken(op.to)) throw new Error('「' + op.to + '」は、もうあります');
+    pr2.name = pr2.parent = op.to;
+    all.forEach(function(c) { if (c.parent === op.from) c.parent = op.to; });
+    rows.forEach(function(r) { if (!r.members && r.parent === op.from) r.parent = op.to; });
+  } else {
+    throw new Error('この変更はできません');
+  }
+}
+
 async function refreshData() {
   var btn = document.getElementById('refreshBtn');
   if (btn) btn.disabled = true;
   var personal = IS_PERSONAL;
+  if (personal && PC_MANAGED === null) PC_MANAGED_ERROR = '';
   try {
     var data = await getInitialData(personal);
     if (IS_PERSONAL !== personal) return;
@@ -2427,6 +2858,15 @@ async function showDashboard(forceReload) {
       if (IS_PERSONAL !== personal) return;
     } catch (err) {
       if (VIEW !== 'dash' || IS_PERSONAL !== personal) return;
+      // 個人用をスマホだけで使っている人には、資産データがない。エラーではなく、案内を出す
+      var phoneOnly = false;
+      if (personal) { try { phoneOnly = !(await checkPcManaged()); } catch (e) { /* 下のエラーを出す */ } }
+      if (VIEW !== 'dash' || IS_PERSONAL !== personal) return;
+      if (phoneOnly) {
+        document.getElementById('app').innerHTML = '<div class="hero title"><h1>資産</h1></div>' +
+          '<div class="card"><div class="empty-note" style="line-height:1.9;">資産の画面は、PCアプリでカードや銀行の明細を取り込むと使えます。<br>記録と予算の残りは「ホーム」、カテゴリと予算は「設定」で見られます</div></div>';
+        return;
+      }
       document.getElementById('app').innerHTML =
         '<div class="card login-box"><p>' + escapeHtml(err.message || String(err)) +
         (IS_PERSONAL ? '' : '<br>(ダッシュボードは「資産データ.json」を共有されたアカウントだけが見られます)') + '</p>' +
@@ -3199,8 +3639,14 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02-5';
+var APP_VERSION = '2026-12-02-6';
 var CHANGELOG = [
+  { version: '2026-12-02-6', title: '個人用のカテゴリと予算を、スマホで決められます', items: [
+    '個人用をスマホだけで使う人は、「設定」の「カテゴリと予算」で、カテゴリの追加・名前・1か月の予算・1週間の予算を変えられます',
+    '予算を入れたカテゴリは、ホームに残りが出ます',
+    '「まとめた予算」で、いくつかのカテゴリを1つの予算にまとめられます(例: カフェ・遊び・旅行を「娯楽費」で月1万円)',
+    'PCアプリで個人用を設定している人も、カテゴリの追加・名前・予算をスマホから変えられます。変えた内容は、次にPCアプリを開いたときにPCアプリにも入ります(はじめに一度、PCアプリを開いてください)'
+  ] },
   { version: '2026-12-02-5', title: '口座をまるごと積立として使えます', items: [
     'PCアプリで、ひとつの口座をまるごと積立(取り置き)にしておくと、資産の画面に、その口座の残高が積立の残高として出ます'
   ] },
