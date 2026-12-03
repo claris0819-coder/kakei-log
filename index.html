@@ -263,6 +263,15 @@
   .whats-new h2 { font-size: 17px; color: var(--navy); margin-bottom: 6px; letter-spacing: 0; }
   .whats-new .ver { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
   .whats-new ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
+  /* 開いてから最初の画面が出るまでの、つなぎの画面(ロゴ)。色と絵の位置は、iPhoneアプリの起動画面と同じにしてある */
+  .splash { position: fixed; inset: 0; z-index: 100; background: #10163A; display: grid; place-items: center; transition: opacity .35s ease; }
+  .splash svg, .splash-name { grid-area: 1 / 1; }
+  .splash svg { transition: transform .35s ease; }
+  .splash-name { transform: translateY(98px); color: rgba(255,255,255,.7); font-size: 15px; font-weight: 600; letter-spacing: .16em; opacity: 0; animation: splashName .6s .2s ease forwards; }
+  @keyframes splashName { to { opacity: 1; } }
+  .splash.out { opacity: 0; pointer-events: none; }
+  .splash.out svg { transform: scale(1.06); }
+  @media (prefers-reduced-motion: reduce) { .splash, .splash svg { transition: none; } .splash-name { animation: none; opacity: 1; } }
   .loading { text-align: center; color: var(--muted); padding: calc(120px + env(safe-area-inset-top)) 0 30px; font-size: 13px; }
   .login-box { text-align: center; padding: 28px 16px; margin-top: calc(90px + env(safe-area-inset-top)); }
   .login-box p { font-size: 13px; color: var(--muted); line-height: 1.8; margin: 0 0 18px; }
@@ -501,12 +510,16 @@
 </style>
 </head>
 <body>
+<div id="splash" class="splash" aria-hidden="true">
+  <svg viewBox="70 86 340 340" width="132" height="132"><defs><linearGradient id="splashLine" gradientUnits="userSpaceOnUse" x1="104" y1="370" x2="376" y2="142"><stop offset="0" stop-color="#5B73FF"/><stop offset="1" stop-color="#5EEAD4"/></linearGradient></defs>
+  <g fill="none" stroke-linecap="round" stroke-width="46" stroke="url(#splashLine)"><path d="M104 256 H276"/><path d="M160 142 V370"/><path d="M232 192 V320"/><path d="M276 256 L376 370"/><path d="M276 256 L376 142"/></g></svg>
+  <div class="splash-name">Kakei-Log</div>
+</div>
 <div id="updateBar" class="update-bar" hidden></div>
 <div id="syncBar" class="update-bar" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <div id="whatsNew"></div>
 <main id="app">
-  <div class="loading" id="loading">読み込み中...</div>
 </main>
 <nav class="tabbar" id="tabs" hidden></nav>
 <div class="sheet-wrap" id="sheetWrap" hidden><div class="sheet-dim" id="sheetDim"></div><div class="sheet" id="sheet"></div></div>
@@ -635,7 +648,16 @@ function logout() {
   showLogin('ログアウトしました。');
 }
 
+// つなぎの画面を消す(最初の画面・ログインの画面・エラーの画面が出せるようになったとき)
+function hideSplash() {
+  var el = document.getElementById('splash');
+  if (!el || el.classList.contains('out')) return;
+  el.classList.add('out');
+  setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
+}
+
 function showLogin(message) {
+  hideSplash();
   document.getElementById('tabs').hidden = true;
   if (document.getElementById('sheetWrap')) { document.getElementById('sheetWrap').hidden = true; document.getElementById('sheetWrap').classList.remove('in', 'closing'); document.body.classList.remove('sheet-open'); }
   document.getElementById('app').innerHTML =
@@ -3706,8 +3728,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-1';
+var APP_VERSION = '2026-12-03-2';
 var CHANGELOG = [
+  { version: '2026-12-03-2', title: '開いたときに、ロゴの画面が出ます', items: [
+    'アプリを開いてから最初の画面が出るまで、「読み込み中...」の文字のかわりに、Kakei-Log のロゴを出します'
+  ] },
   { version: '2026-12-03-1', title: '「個人」がだれのものか、画面に出ます', items: [
     'はじめに、表示名(自分の名前)を決めます。あとから「設定」で変えられます',
     '「個人」に切り替えると、画面の上に「○○ の個人」と出ます',
@@ -3963,6 +3988,7 @@ async function boot() {
   checkForUpdate();
   if (CLIENT_ID.indexOf('YOUR_CLIENT_ID') === 0) {
     document.getElementById('app').innerHTML = '<div class="card login-box"><p>ログイン設定(クライアントID)がまだ入っていません。</p></div>';
+    hideSplash();
     return;
   }
   setupSpaceSwitch();
@@ -3988,6 +4014,7 @@ async function boot() {
     STATE.log = data.log;
     document.getElementById('tabs').hidden = false;
     render();
+    hideSplash();
     loadAssetInBackground(false);
     showWhatsNew(false);
     rememberLoginHint().then(askNameIfNeeded);
@@ -3995,6 +4022,7 @@ async function boot() {
     flushOtherSpace();
     prefetchOtherSpace();
   } catch (err) {
+    hideSplash();
     document.getElementById('app').innerHTML =
       '<div class="card login-box"><p>' + escapeHtml(err.message || String(err)) + '</p>' +
       '<button type="button" class="btn" id="retryBtn">再読み込み</button>' +
