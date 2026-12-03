@@ -3801,7 +3801,7 @@ function debtCardHtml(a) {
 function plCompare(o) {
   var r = o.rem, p = o.prev, main = "", cap = "", line = "", good = false;
   if (o.ongoing) {
-    if (r < 0 || p === null) return { box: "", line: "" };
+    if (r < 0 || p === null) return { box: r >= 0 && o.prevWait ? '<div class="gain aim"><div class="g-cap">先月の結果は、精算が終わると出ます</div></div>' : "", line: "" };
     if (p > 0) {
       cap = "先月は " + fmtYen(p) + (o.moved ? " 残して" : " 余りました") + (o.days === null ? (o.moved ? "、生活防衛資金に移しました" : "") : o.moved ? "、目標の達成が" + o.dayText + "早まりました" : "。生活防衛資金に移すと、目標の達成が" + o.dayText + "早まります");
       main = r > p ? "今月は、これより多く残せるか" : "今月も、残した分だけ達成が早まります";
@@ -3840,6 +3840,10 @@ function plOngoing(month) {
   STATE.config.categories.forEach(function(c) { if (c.budget > 0) { budget += c.budget; used += catBudgetUsage(c, month); } });
   return { used: used, budget: budget, rem: budget - used };
 }
+// 最終結果を出してよい月か。共通は、PCアプリの「現金の精算」で結果を確定した月(closedMonths)だけ。それより前の月(この機能の前)は確定済みとみなす。
+// 個人は精算がないので、月が終われば出す(PC の monthClosed と同じ)
+var PL_CLOSE_START = '2026-11';
+function plClosed(a, m) { return m < localMonthKey(new Date()) && (IS_PERSONAL || m < PL_CLOSE_START || !!(a.closedMonths || {})[m]); }
 function pledgeCardsHtml(a, month, t) {
   var people = plAllowancePeople(a);
   if (!people.length) return '';
@@ -3850,12 +3854,16 @@ function pledgeCardsHtml(a, month, t) {
   var rec = (a.pledgeMonths || {})[month] || {};
   var info = plReserveInfo(a);
   var prevM = plAddMonths(month, -1), prevSnap = (a.monthlySnapshots || {})[prevM], prevRec = (a.pledgeMonths || {})[prevM] || {};
-  var prevRem = prevSnap && (prevSnap.transactions || []).length ? plTotals(a, prevM, dashTotals(a, prevM)).rem : null;
+  var closed = plClosed(a, month), hasPrev = !!(prevSnap && (prevSnap.transactions || []).length);
+  var prevRem = hasPrev && plClosed(a, prevM) ? plTotals(a, prevM, dashTotals(a, prevM)).rem : null;
   var prevDays = info && prevRem > 0 ? plDays(prevRem, info.pace) : null;
-  var cmp = plCompare({ rem: p.rem, prev: prevRem, ongoing: ongoing, moved: !!prevRec.moved, days: prevDays,
+  var cmp = plCompare({ rem: p.rem, prev: prevRem, prevWait: hasPrev && prevRem === null, ongoing: ongoing, moved: !!prevRec.moved, days: prevDays,
     dayText: prevDays === null ? '' : prevDays < 1 ? '1日弱' : prevDays >= 60 ? '約' + (prevDays / 30.4).toFixed(1) + 'か月' : '約' + prevDays + '日', prevName: plMonthName(prevM) });
-  var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : '') + '</h2>';
-  if (p.rem < 0) {
+  var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : closed ? '' : '(精算待ち)') + '</h2>';
+  if (!ongoing && !closed) {
+    h += '<div class="pl-lead">最終結果は、精算が終わると出ます</div>' +
+      '<div class="pl-note">PCアプリで明細を全部取り込み、精算を終えて結果を確定すると、ここで確認できます。それまでは数字が変わるため、出していません。</div>';
+  } else if (p.rem < 0) {
     var over = -p.rem, each = Math.ceil(over / people.length);
     var skip = rec.skip || {};
     var skipped = people.every(function(x) { return skip[x.name]; });
@@ -3863,14 +3871,12 @@ function pledgeCardsHtml(a, month, t) {
     if (skipped) h += '<div class="pl-note">2人が「仕方なかった月」と承認したので、精算で戻す分はありません。</div>';
     else {
       h += '<div class="pl-note">' + (trial ? 'このしくみを当てはめると、超えた額を2人で半分ずつ、精算で家計に戻すことになります。'
-        : (ongoing ? 'このまま月が終わると、' : '') + '超えた額を2人で半分ずつ、' + plMonthName(month) + '分の「現金の精算」で家計に戻します(お小遣いの振込額はそのまま)。') + '</div>';
+        : (ongoing ? 'このまま月が終わると、' : '') + '超えた額を2人で半分ずつ、' + plMonthName(month) + '分の「現金の精算」で家計に' + (ongoing ? '戻します' : '戻しました') + '(お小遣いの振込額はそのまま)。') + '</div>';
       people.forEach(function(x) {
-        var cut = Math.min(each, x.amount);
-        h += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">精算で戻す <b style="color:var(--bad);">' + fmtYen(cut) + '</b></span></div>';
+        var cut = Math.min(each, x.amount), st = (a.settledCashGroups || {})[month + '|' + x.name];
+        if (!ongoing && !trial && st) cut = st.cut || 0; // 精算したときの額
+        h += '<div class="pl-cut"><span>' + escapeHtml(x.name) + '</span><span class="num">' + (ongoing || trial ? '精算で戻す' : '精算で戻した') + ' <b style="color:var(--bad);">' + fmtYen(cut) + '</b></span></div>';
       });
-      if (!ongoing && !trial) {
-        h += '<div class="pl-note">仕方なかった月の承認: ' + people.map(function(x) { return escapeHtml(x.name) + (skip[x.name] ? ' ✓' : ' まだ'); }).join(' / ') + '(承認はPCアプリで)</div>';
-      }
     }
     h += cmp.line;
   } else {
@@ -3885,10 +3891,10 @@ function pledgeCardsHtml(a, month, t) {
     h += cmp.box + cmp.line;
     if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額を2人で半分ずつ、月末の精算で家計に戻します。</div>';
   }
-  if (trial) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分は精算に入りません。</div>';
-  if (ongoing) h += '<div class="pl-note">ホームと同じ残りです(予算 ' + fmtYen(p.budget) + ' / 使用 ' + fmtYen(p.used) + ')。ホームに出ない電気代などの固定費は、予算どおり払うものとしています。月が終わると、固定費も含めた予算 ' + fmtYen(full.budget) + ' で結果を出します。</div>';
-  else h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
-  var html = '<div class="card' + (p.rem < 0 ? ' pl-over' : '') + '">' + h + '</div>';
+  if (trial && closed) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分は精算に入りません。</div>';
+  if (ongoing) h += '<div class="pl-note">ホームと同じ残りです(予算 ' + fmtYen(p.budget) + ' / 使用 ' + fmtYen(p.used) + ')。ホームに出ない電気代などの固定費は、予算どおり払うものとしています。月末の精算が終わると、固定費も含めた予算 ' + fmtYen(full.budget) + ' の最終結果を、ここで確認できます。</div>';
+  else if (closed) h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
+  var html = '<div class="card' + (p.rem < 0 && (ongoing || closed) ? ' pl-over' : '') + '">' + h + '</div>';
 
   if (info) {
     var pct = Math.min(100, info.bal / info.goal * 100);
@@ -3923,7 +3929,7 @@ function renderDashboard() {
   var prev = months[months.indexOf(month) - 1];
   var delta = prev ? nw.total - netWorthForMonth(a, prev).total : null;
   var t = dashTotals(a, month);
-  var thisMonth = month >= localMonthKey(new Date());
+  var thisMonth = month >= localMonthKey(new Date()), closed = plClosed(a, month);
 
   function tile(label, value, cls) {
     return '<div class="kpi-tile"><div class="label">' + label + '</div><div class="value ' + (cls || '') + '">' + value + '</div></div>';
@@ -4088,20 +4094,20 @@ function renderDashboard() {
     pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
-    // 今月の内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。終わった月は、振り返りとしてここに出す
-    (thisMonth
-      ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">今月の残りは、ホームで見られます</div>' +
-        '<div class="pl-note">月が終わると、カテゴリごとの内訳がここに出ます。前の月の内訳は、上で月を選ぶと見られます。</div>' +
+    // 結果が確定するまで、内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。確定した月は、振り返りとしてここに出す
+    (!closed
+      ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
+        '<div class="pl-note">カテゴリごとの内訳は、' + (IS_PERSONAL ? '月が終わると、ここで確認できます。' : '月末の精算が終わると、ここで確認できます。') + '前の月の分は、上で月を選ぶと見られます。</div>' +
         '<button type="button" class="btn" id="goHome" style="margin-top:12px;">ホームで見る</button></div>'
       : '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>') +
-    (!thisMonth && budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
+    (closed && budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
     '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' +
     ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
     '<div class="section-label"><span>PCアプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(取込・分類はPCで行います)</span></div>';
 
   var goHome = document.getElementById('goHome');
-  if (goHome) goHome.addEventListener('click', function() { SELECTED_MONTH = localMonthKey(new Date()); switchView('input'); });
+  if (goHome) goHome.addEventListener('click', function() { SELECTED_MONTH = logMonths().indexOf(month) !== -1 ? month : localMonthKey(new Date()); switchView('input'); });
   document.getElementById('dashMonthSelect').addEventListener('change', function() {
     DASH.month = this.value;
     ENTER = true;
@@ -4160,8 +4166,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-16';
+var APP_VERSION = '2026-12-03-17';
 var CHANGELOG = [
+  { version: '2026-12-03-17', title: '月の最終結果は、精算が終わってから出ます', items: [
+    '資産の画面の「予算の結果」とカテゴリごとの内訳は、月末の精算が終わり、PCアプリで結果を確定すると出ます。それまでは「精算待ち」と出ます',
+    '精算の前は、明細がそろっておらず数字が変わるためです。途中の残りは、ホームで見られます'
+  ] },
   { version: '2026-12-03-16', title: '今月の残りは、ホームにまとめました', items: [
     '資産の画面では、今月のカテゴリごとの内訳を出さないようにしました(PCアプリに取り込んだ分しか入らず、ホームと違う残りが出ていたため)。終わった月の内訳は、今までどおり見られます',
     '「予算の結果」の月の途中の残りは、ホームと同じ額になりました'
