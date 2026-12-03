@@ -123,6 +123,22 @@
   .list > .bdetail:last-child { border-bottom: 0; }
   .bdetail .line { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
   .bdetail .line b { color: var(--navy); font-weight: 600; }
+  /* カテゴリを開いたときの、支払いの一覧 */
+  .cv { display: inline-block; width: 6px; height: 6px; margin: 0 0 3px 8px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); opacity: .7; }
+  .cv.up { transform: translateY(3px) rotate(-135deg); }
+  .pays { margin-top: 8px; color: var(--muted); }
+  .pays .ph { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; padding: 8px 0 4px; }
+  .pays .ph small { font-weight: 400; font-size: 11px; }
+  .pays .pn { font-size: 12px; padding: 6px 0; }
+  .pay { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 13px; gap: 8px; align-items: center; width: 100%; min-height: 46px; padding: 6px 0; border: 0; border-top: 1px solid var(--border); background: none; color: var(--navy); font-family: inherit; text-align: left; }
+  .pay .pd { font-size: 13px; font-weight: 600; line-height: 1.2; }
+  .pay .pd small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); }
+  .pay .pt b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
+  .pay .pt small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
+  .pay .pa { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .pay svg { color: var(--muted); opacity: .7; }
+  .list > .pays { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
+  .lrow.open { border-bottom: 0; }
   .bdetail .box { background: var(--gray-soft); border-radius: 14px; padding: 10px 12px; margin-top: 8px; }
   .lrow { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
   .lrow.tap { cursor: pointer; }
@@ -1500,7 +1516,8 @@ function assetLastCardDate() {
   });
   return last;
 }
-function budgetUsage(category, month, exceptId, byDay) {
+// items を渡すと、数えた支払いを1件ずつ入れる(ホームの「支払い」の一覧。合計は必ず使用額と同じになる)
+function budgetUsage(category, month, exceptId, byDay, items) {
   var last = assetLastCardDate(), sum = 0;
   function add(date, v) { sum += v; if (byDay) byDay[date] = (byDay[date] || 0) + v; }
   if (last) {
@@ -1511,6 +1528,7 @@ function budgetUsage(category, month, exceptId, byDay) {
         if (!(t.amount < 0) || t.excluded || t.accountId === CASH_ACCOUNT_ID || t.date > last) return;
         if (txFundPaId(a, t)) return;
         add(t.date, Math.abs(t.amount) - (Number(t.riceAmount) || 0));
+        if (items) items.push({ date: t.date, amount: Math.abs(t.amount) - (Number(t.riceAmount) || 0), rice: Number(t.riceAmount) || 0, category: category, tx: t });
       });
     });
   }
@@ -1518,6 +1536,7 @@ function budgetUsage(category, month, exceptId, byDay) {
     if (e.id === exceptId || e.category !== category || !e.date || e.date.slice(0, 7) !== month) return;
     if (last && e.paymentMethod !== '現金' && e.date <= last) return; // 明細の額で数えた分
     add(e.date, budgetAmount(e));
+    if (items) items.push({ date: e.date, amount: budgetAmount(e), rice: Number(e.riceAmount) || 0, category: category, entry: e });
   });
   return sum;
 }
@@ -1525,6 +1544,60 @@ function budgetUsage(category, month, exceptId, byDay) {
 function catBudgetUsage(c, month, exceptId, byDay) {
   if (!c.members) return budgetUsage(c.name, month, exceptId, byDay);
   return c.members.reduce(function(s, m) { return s + budgetUsage(m, month, exceptId, byDay); }, 0);
+}
+// カード明細と、スマホで入力した記録の組み合わせ。同じ額で、日付がいちばん近いもの(前後7日まで)を1対1で結ぶ。
+// 明細の行に、入力したメモを出す・押して直すため。{ byTx: 明細の_id → 記録, left: 明細にまだない記録 }
+function pairStatement() {
+  var last = assetLastCardDate(), out = { byTx: {}, left: [] };
+  if (!last) return out;
+  var wait = STATE.log.filter(function(e) { return e.date && e.paymentMethod !== '現金' && e.date <= last; });
+  var byAmt = {};
+  Object.keys(DASH.asset.monthlySnapshots).forEach(function(m) {
+    (DASH.asset.monthlySnapshots[m].transactions || []).forEach(function(t) {
+      if (t.amount < 0 && t.accountId !== CASH_ACCOUNT_ID) (byAmt[-t.amount] = byAmt[-t.amount] || []).push(t);
+    });
+  });
+  var pairs = [];
+  wait.forEach(function(e) {
+    (byAmt[Number(e.amount)] || []).forEach(function(t) {
+      var gap = Math.abs(parseYmd(t.date) - parseYmd(e.date)) / 86400000;
+      if (gap <= 7) pairs.push({ e: e, t: t, score: gap + (t.category === e.category ? 0 : 3) });
+    });
+  });
+  var used = {};
+  pairs.sort(function(a, b) { return a.score - b.score; }).forEach(function(p) {
+    if (used[p.e.id] || out.byTx[p.t._id]) return;
+    used[p.e.id] = true; out.byTx[p.t._id] = p.e;
+  });
+  out.left = wait.filter(function(e) { return !used[e.id]; });
+  return out;
+}
+// 支払いの一覧(ホームでカテゴリを開いたとき)。スマホで入力したものは、押すと直せる
+function payListHtml(items, names, showCat) {
+  var pair = items.some(function(x) { return x.tx; }) || assetLastCardDate() ? pairStatement() : { byTx: {}, left: [] };
+  function row(x) {
+    var e = x.entry || (x.tx && pair.byTx[x.tx._id]) || null, t = x.tx;
+    var memo = (e && e.memo) || (t && t.logMemo) || '';
+    var title = memo || (t ? t.desc : x.category);
+    var sub = [];
+    if (showCat && title !== x.category) sub.push(x.category);
+    if (t && title !== t.desc) sub.push(t.desc);
+    if (e) sub.push(e.paymentMethod + (STATE.config.payers.length > 1 ? '・' + e.payer : '')); else sub.push('明細');
+    if (x.rice) sub.push('お米代 ' + fmtYen(x.rice) + ' は別');
+    var d = parseYmd(x.date), tag = e ? 'button' : 'div';
+    return '<' + tag + (e ? ' type="button" data-edit="' + escapeHtml(e.id) + '"' : '') + ' class="pay"><span class="pd num">' + (d.getMonth() + 1) + '/' + d.getDate() + '<small>' + WEEKDAYS[d.getDay()] + '</small></span>' +
+      '<span class="pt"><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(sub.join('・')) + '</small></span><span class="pa num">' + fmtYen(x.amount) + '</span>' + (e ? icon('pen', 13) : '<i></i>') + '</' + tag + '>';
+  }
+  function newest(a, b) {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return ((a.entry && a.entry.createdAt) || '') < ((b.entry && b.entry.createdAt) || '') ? 1 : -1;
+  }
+  // カード払いで入力したのに、明細に見つからないもの。使用額には入っていない
+  var left = pair.left.filter(function(e) { return names.indexOf(e.category) !== -1 && e.date.slice(0, 7) === SELECTED_MONTH; })
+    .map(function(e) { return { date: e.date, amount: Number(e.amount), rice: 0, category: e.category, entry: e }; });
+  return '<div class="pays"><div class="ph">支払い ' + items.length + '件</div>' +
+    (items.length ? items.slice().sort(newest).map(row).join('') : '<div class="pn">この月の支払いはまだありません</div>') +
+    (left.length ? '<div class="ph">カード明細に見つからない入力 ' + left.length + '件<small>使用額には入っていません</small></div>' + left.sort(newest).map(row).join('') : '') + '</div>';
 }
 // ホームを出したあと、PCのデータを裏で読む。読めたらホームを作り直す(読めなくても何もしない)
 var ASSET_BG_LOADING = {};
@@ -1969,7 +2042,7 @@ function renderHome() {
     var fill = pct <= 0 ? '' : (rem < 0 ? '<i class="fill full" style="width:100%"></i>'
       : '<i class="fill" style="width:max(40px,' + pct.toFixed(1) + '%); --f1:' + col + '5c; --f2:' + col + '2e;"></i>');
     var html = '<div class="brow child" data-cat="' + escapeHtml(c.name) + '">' + catIcon(c.name, 20) +
-      '<div><div class="nm">' + escapeHtml(c.name) + '</div><div class="pc num">' + Math.round(pct) + '% 使用</div></div>' +
+      '<div><div class="nm">' + escapeHtml(c.name) + '<i class="cv' + (HOME_OPEN[c.name] ? ' up' : '') + '"></i></div><div class="pc num">' + Math.round(pct) + '% 使用</div></div>' +
       '<div class="rm num">' + rmCellHtml(rem) + '</div></div>';
     // 週の予算・お米枠のあるカテゴリ(スーパー)は、行のすぐ下に、今週の残りとお米の残りを出す
     var subs = [];
@@ -1998,6 +2071,9 @@ function renderHome() {
     }
     (c.members || []).filter(function(m) { return memberUsage[m] > 0; }).sort(function(x, y) { return memberUsage[y] - memberUsage[x]; })
       .forEach(function(m) { d += '<div class="line"><span>' + escapeHtml(m) + '</span><b class="num">' + fmtYen(memberUsage[m]) + '</b></div>'; });
+    var payItems = [], payNames = c.members || [c.name];
+    payNames.forEach(function(m) { budgetUsage(m, SELECTED_MONTH, undefined, undefined, payItems); });
+    d += payListHtml(payItems, payNames, !!c.members);
     var hint = (config.hints && config.hints[c.name]) || '';
     if (hint) d += '<div class="line"><span>' + escapeHtml(hint) + '</span></div>';
     return bcard(html + d + '</div>');
@@ -2009,8 +2085,10 @@ function renderHome() {
   var otherRows = Object.keys(usage).filter(function(n) { return !budgetNames[n] && usage[n] > 0; })
     .sort(function(a, b) { return usage[b] - usage[a]; }).map(function(n) {
       var fund = fundOf(n);
-      return '<div class="lrow">' + catIcon(n, 18) + '<div><div class="t1">' + escapeHtml(n) + '</div>' +
-        (fund ? '<div class="t2"><span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span></div>' : '') + '</div><div class="am num">' + fmtYen(usage[n]) + '</div></div>';
+      var openList = HOME_OPEN[n] ? payListHtml(log.filter(function(e) { return e.category === n && e.date && e.date.slice(0, 7) === SELECTED_MONTH; })
+        .map(function(e) { return { date: e.date, amount: budgetAmount(e), rice: Number(e.riceAmount) || 0, category: n, entry: e }; }), [], false) : '';
+      return '<div class="lrow tap' + (openList ? ' open' : '') + '" data-other="' + escapeHtml(n) + '">' + catIcon(n, 18) + '<div><div class="t1">' + escapeHtml(n) + '<i class="cv' + (openList ? ' up' : '') + '"></i></div>' +
+        (fund ? '<div class="t2"><span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span></div>' : '') + '</div><div class="am num">' + fmtYen(usage[n]) + '</div></div>' + openList;
     }).join('');
 
   // 見出しのグラフ: この月の使用額の積み上がり(予算のあるカテゴリの合計)。点線は予算どおりのペース
@@ -2086,6 +2164,17 @@ function renderHome() {
         if (d) d.classList.add('pop');
       });
     });
+  });
+  document.querySelectorAll('#app .lrow[data-other]').forEach(function(row) {
+    row.addEventListener('click', function() {
+      var n = row.dataset.other, y = window.scrollY;
+      if (HOME_OPEN[n]) delete HOME_OPEN[n]; else HOME_OPEN[n] = true;
+      renderHome();
+      window.scrollTo(0, y);
+    });
+  });
+  document.querySelectorAll('#app .pay[data-edit]').forEach(function(b) {
+    b.addEventListener('click', function() { openInput(b.dataset.edit); });
   });
   if (hc) hc.bind('使用 ' + fmtYen(totalUsed), '予算 ' + fmtYen(totalBudget));
   enterFx();
@@ -3878,8 +3967,14 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-9';
+var APP_VERSION = '2026-12-03-10';
 var CHANGELOG = [
+  { version: '2026-12-03-10', title: 'ホームでカテゴリを押すと、支払いの一覧が出ます', items: [
+    'その月にそのカテゴリで使った支払いが、新しい順に1件ずつ出ます(日付・メモ・支払い方法・金額)。合計は「使用金額」と同じです',
+    'ペンの印がある行は、スマホで入力したものです。押すと、その場で直したり消したりできます',
+    'カード払いで入力したのに明細に見つからないものは、下に分けて出します',
+    '予算のないカテゴリも、押すと一覧が出ます'
+  ] },
   { version: '2026-12-03-9', title: '記録の画面の予算の数字に、名前を付けました', items: [
     'カテゴリを選ぶと出る数字に「今月の予算の残り」「使用」「予算」「今週の残り」と書きました。金額を入れると、記録したあとの残りが矢印の右に出ます',
     '+を押したとき、金額のカーソルが上へ飛んで見えるのを直しました'
