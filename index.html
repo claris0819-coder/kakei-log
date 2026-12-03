@@ -493,6 +493,11 @@
   body.space-personal .spsw button.on, body.space-personal .seg button.active { box-shadow: 0 4px 12px rgba(16,185,129,.4); }
   body.space-personal .tabbar button.add { box-shadow: 0 8px 22px rgba(16,185,129,.45), inset 0 1px 0 rgba(255,255,255,.35); }
   body.space-personal button.btn { box-shadow: 0 8px 22px rgba(16,185,129,.38); }
+  /* 個人の画面の上に出す「だれの個人か」 */
+  .who { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 10px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .who svg { flex: none; color: var(--blue); }
+  .who b { color: var(--navy); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .who span { flex: none; }
 </style>
 </head>
 <body>
@@ -556,6 +561,10 @@ var FILE_IDS_KEY = 'kakeiFileIds';
 // 前回ログインしたGoogleアカウントのメールアドレス。再ログイン時にlogin_hintとして渡し、
 // 「アカウントを選択」画面でタップしなくても自動で同じアカウントが選ばれるようにする
 var LOGIN_HINT_KEY = 'kakeiLoginHint';
+// 表示名。この端末に、Googleアカウントごとに覚える(別のアカウントでログインしたら、その人の名前を出す・聞く)。
+// ログアウトしても消さない(同じ人がログインし直したら、同じ名前に戻る)
+var NAMES_KEY = 'kakeiDisplayNames';
+var NAME_MAX = 12;
 // ドライブにまだ送れていない入力(追加・更新・削除)
 var PENDING_KEY = 'kakeiPendingOps' + SPACE_KEY_SUFFIX;
 
@@ -656,15 +665,71 @@ async function driveFetch(url, options) {
   return res;
 }
 
-// ログイン中のアカウントのメールアドレスを覚えておく(失敗しても動作には影響しない)
+// ログイン中のアカウントのメールアドレスを覚えておく(失敗しても動作には影響しない)。
+// 画面に出す「だれの個人か」はこのアドレスで決めるので、開くたびに確かめる(Googleの画面で別のアカウントを選んだときも、表示が合う)
+var GOOGLE_NAME = ''; // Googleアカウントの名前。表示名を初めて決めるときの案に使う
 async function rememberLoginHint() {
-  if (storageGet(LOGIN_HINT_KEY)) return;
   try {
-    var res = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=' + encodeURIComponent('user(emailAddress)'));
+    var res = await driveFetch('https://www.googleapis.com/drive/v3/about?fields=' + encodeURIComponent('user(emailAddress,displayName)'));
     if (!res.ok) return;
     var data = await res.json();
-    if (data.user && data.user.emailAddress) storageSet(LOGIN_HINT_KEY, data.user.emailAddress);
+    if (!data.user || !data.user.emailAddress) return;
+    GOOGLE_NAME = data.user.displayName || '';
+    if (storageGet(LOGIN_HINT_KEY) === data.user.emailAddress) return;
+    storageSet(LOGIN_HINT_KEY, data.user.emailAddress);
+    if (STATE.config && !SHEET && !SPACE_SWITCHING && (canRerender() || VIEW === 'settings')) render();
   } catch (e) { /* 無視 */ }
+}
+
+function accountMail() { return storageGet(LOGIN_HINT_KEY) || ''; }
+function loadNames() {
+  try { return JSON.parse(storageGet(NAMES_KEY) || '{}') || {}; } catch (e) { return {}; }
+}
+function displayName() {
+  var mail = accountMail();
+  return mail ? String(loadNames()[mail] || '') : '';
+}
+function saveDisplayName(name) {
+  var mail = accountMail(), names = loadNames();
+  if (!mail) return;
+  names[mail] = name;
+  storageSet(NAMES_KEY, JSON.stringify(names));
+}
+// 個人の画面の上に出す。表示名がまだなら、Googleアカウントのアドレスを出す
+function whoHtml() {
+  var who = displayName() || accountMail();
+  if (!IS_PERSONAL || !who) return '';
+  return '<div class="who">' + icon('user', 14) + '<b>' + escapeHtml(who) + '</b><span>の個人</span></div>';
+}
+function openNameSheet() {
+  var mail = accountMail();
+  if (!mail) return;
+  openSheet('name',
+    '<div class="grab"></div><div class="sheet-head"><span>表示名</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
+    '<form id="nameForm" autocomplete="off" novalidate>' +
+      '<div class="field"><label for="n_name">名前</label><input type="text" id="n_name" maxlength="' + NAME_MAX + '" value="' + escapeHtml((displayName() || GOOGLE_NAME).slice(0, NAME_MAX)) + '" placeholder="例: たろう"></div>' +
+      '<div style="font-size:12px; color:var(--muted); margin:8px 2px 14px; line-height:1.7;">' +
+        '「個人」の画面の上に出ます<br>Googleアカウント: ' + escapeHtml(mail) + '<br>この端末に保存します。あとから「設定」で変えられます</div>' +
+      '<button type="submit" class="btn">保存</button>' +
+    '</form>');
+  bindSheetCommon();
+  document.getElementById('nameForm').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var name = document.getElementById('n_name').value.trim();
+    if (!name) { showToast('名前を入れてください', true); return; }
+    saveDisplayName(name);
+    closeSheet();
+    if (VIEW === 'dash') showDashboard(false); else render();
+    showToast('表示名を「' + name + '」にしました');
+  });
+}
+// 表示名がまだのアカウントには、開いたときに一度聞く(更新のお知らせが出ている間は、閉じてから)
+var NAME_ASKED = false;
+function askNameIfNeeded() {
+  if (NAME_ASKED || !STATE.config || !accountMail() || displayName()) return;
+  if (document.getElementById('whatsNew').firstChild || SHEET) return;
+  NAME_ASKED = true;
+  openNameSheet();
 }
 
 function loadFileIds() {
@@ -1684,7 +1749,7 @@ function logMonths() {
   return Object.keys(set).sort().reverse();
 }
 function heroTopHtml(months, selected, selectId, rightHtml) {
-  return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select>' + spaceSwitchHtml() + '<div class="right">' + rightHtml + '</div></div>';
+  return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select>' + spaceSwitchHtml() + '<div class="right">' + rightHtml + '</div></div>' + whoHtml();
 }
 // 共通/個人の切り替え。今どちらを見ているかが、どの画面でも上に出る
 function spaceSwitchHtml() {
@@ -2052,7 +2117,8 @@ function renderSettings() {
     '<div class="sgrp">' + seg('theme', [['auto', 'phone', '自動'], ['light', 'sun', 'ホワイト'], ['dark', 'moon', 'ブラック']], theme) +
       '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
     '<div class="section-label"><span>表示する家計</span></div>' +
-    '<div class="sgrp">' + seg('space', [['shared', 'people', '共通'], ['personal', 'user', '個人']], IS_PERSONAL ? 'personal' : 'shared', true) + '</div>' +
+    '<div class="sgrp">' + seg('space', [['shared', 'people', '共通'], ['personal', 'user', '個人']], IS_PERSONAL ? 'personal' : 'shared', true) +
+      (mail ? '<button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '「個人」の表示名</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button>' : '') + '</div>' +
     (IS_PERSONAL ? catSettingsHtml() : '') +
     '<div class="section-label"><span>アプリ</span></div>' +
     '<div class="sgrp">' +
@@ -2079,6 +2145,7 @@ function renderSettings() {
     showToast('読み込み直しました');
   });
   document.getElementById('historyBtn').addEventListener('click', function() { showWhatsNew(true); });
+  if (document.getElementById('nameBtn')) document.getElementById('nameBtn').addEventListener('click', openNameSheet);
   document.getElementById('logoutBtn').addEventListener('click', function() {
     if (confirm('ログアウトしますか?')) logout();
   });
@@ -3639,8 +3706,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-02-6';
+var APP_VERSION = '2026-12-03-1';
 var CHANGELOG = [
+  { version: '2026-12-03-1', title: '「個人」がだれのものか、画面に出ます', items: [
+    'はじめに、表示名(自分の名前)を決めます。あとから「設定」で変えられます',
+    '「個人」に切り替えると、画面の上に「○○ の個人」と出ます',
+    '表示名は、ログインしているGoogleアカウントごとに覚えます。別の人がログインすると、その人の名前に変わります'
+  ] },
   { version: '2026-12-02-6', title: '個人用のカテゴリと予算を、スマホで決められます', items: [
     '個人用をスマホだけで使う人は、「設定」の「カテゴリと予算」で、カテゴリの追加・名前・1か月の予算・1週間の予算を変えられます',
     '予算を入れたカテゴリは、ホームに残りが出ます',
@@ -3860,6 +3932,7 @@ function showWhatsNew(all) {
   document.getElementById('whatsNewOk').addEventListener('click', function() {
     storageSet(SEEN_VERSION_KEY, APP_VERSION);
     document.getElementById('whatsNew').innerHTML = '';
+    askNameIfNeeded();
   });
   window.scrollTo(0, 0);
 }
@@ -3917,7 +3990,7 @@ async function boot() {
     render();
     loadAssetInBackground(false);
     showWhatsNew(false);
-    rememberLoginHint();
+    rememberLoginHint().then(askNameIfNeeded);
     flushPending({ allowLogin: true });
     flushOtherSpace();
     prefetchOtherSpace();
