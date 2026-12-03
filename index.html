@@ -169,6 +169,12 @@
   .sheet-wrap.closing { pointer-events: none; }
   /* 支払いの記録は、画面の上近くまで広げる */
   .sheet.tall { height: calc(100dvh - env(safe-area-inset-top) - 12px); max-height: none; padding-bottom: 0; }
+  /* 中身が短いときも、記録するボタンは下端に置く(カテゴリを選ぶ前とあとで、ボタンの位置が動かないように) */
+  .sheet.tall { display: flex; flex-direction: column; }
+  .sheet.tall > * { flex: none; }
+  .sheet.tall > #entryForm { flex: 1 0 auto; display: flex; flex-direction: column; }
+  .sheet.tall > #entryForm > * { flex: none; }
+  .sheet.tall .submit-bar { margin-top: auto; }
   .sheet.tall #deleteBtn { margin-bottom: calc(22px + env(safe-area-inset-bottom)); }
   @media (prefers-reduced-motion: reduce) { .sheet, .sheet-dim { transition: none; } }
   .grab { width: 40px; height: 5px; border-radius: 3px; background: var(--track); margin: 0 auto 10px; }
@@ -181,6 +187,9 @@
   input.amt-input::placeholder { color: var(--track); }
   /* カテゴリは折り返して何行かに並べる(横に流さず、全部が見えて選びやすいように) */
   .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 0; }
+  .chips.need::before { content: "カテゴリを選んでください"; flex: 0 0 100%; font-size: 13px; font-weight: 600; color: var(--bad); }
+  .chips.need .cgrp { box-shadow: inset 0 0 0 1.5px var(--bad); }
+  #entryForm .msg { scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom)); }
   /* 親カテゴリのまとまり。親の色を薄く敷いて、中のカテゴリの印も同じ色にする */
   .cgrp { max-width: 100%; padding: 4px; border-radius: 19px; background: color-mix(in srgb, var(--gc) 14%, transparent); }
   .cgc { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
@@ -2018,7 +2027,8 @@ function renderHome() {
   function insChip(t, v, color) { ins.push('<div><div class="t">' + t + '</div><div class="v num"' + (color ? ' style="color:var(--' + color + ')"' : '') + '>' + v + '</div></div>'); }
   function diffChip(t, diff) { insChip(t, (diff > 0 ? '+' : (diff < 0 ? '−' : '±')) + fmtYen(Math.abs(diff)), diff > 0 ? 'warn' : (diff < 0 ? 'good' : '')); }
   if (hc && isCurrentMonth) {
-    insChip('今日使った額', fmtYen(byDay[nowDay] || 0));
+    // 予算と比べる額(byDay)ではなく、今日の日付の記録の全部(予算のないカテゴリ・積立から払う分・お米代も入れる)
+    insChip('今日使った額', fmtYen(log.reduce(function(sum, e) { return sum + (e.date === nowDay ? Number(e.amount) || 0 : 0); }, 0)));
     budgetCats.forEach(function(c) {
       if (!(c.weeklyBudget > 0)) return;
       var w = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
@@ -2764,13 +2774,11 @@ function openInput(editId) {
   // 選べるカテゴリは「予算表示対象(config.categories)」ではなく「全カテゴリ(config.allCategories)」。
   // 予算が確定していないカテゴリでも支払いが発生することがあり、その記録漏れを防ぐため
   var selectable = (config.allCategories || config.categories).slice();
-  var defaultCategory = editingEntry ? editingEntry.category : (selectable[0] ? selectable[0].name : '');
+  var defaultCategory = editingEntry ? editingEntry.category : ''; // 新しい記録は、何も選んでいない状態から始める
   // 編集対象のカテゴリが今の選択肢に無い場合は、気づかず別カテゴリに変わってしまわないよう、その場限りで足す
   if (defaultCategory && !selectable.some(function(c) { return c.name === defaultCategory; })) {
     selectable.unshift({ parent: '', name: defaultCategory });
   }
-  var useCount = {};
-  log.forEach(function(e) { useCount[e.category] = (useCount[e.category] || 0) + 1; });
   // 親カテゴリごとにまとめて並べる。親の順番も、中の順番も、設定(PCアプリの「予算」)の並びのまま。
   // まとまりが見て分かるよう、同じ親のカテゴリは同じ色にして、薄い色の枠で囲む
   var groups = [], groupAt = {};
@@ -2787,15 +2795,13 @@ function openInput(editId) {
     usedColors[color] = true;
     g.color = color;
   });
-  // 新しく記録するときは、いちばんよく使うカテゴリを最初に選んでおく
-  if (!editingEntry) selectable.forEach(function(c) { if ((useCount[c.name] || 0) > (useCount[defaultCategory] || 0)) defaultCategory = c.name; });
   var chips = groups.map(function(g) {
     return '<div class="cgrp" style="--gc:' + g.color + ';">' + '<div class="cgc">' + (g.cats.length > 1 ? '<span class="cgl">' + escapeHtml(g.parent) + '</span>' : '') +
       g.cats.map(function(c) {
         return '<button type="button" class="chip' + (c.name === defaultCategory ? ' on' : '') + '" data-cat="' + escapeHtml(c.name) + '">' + tintIcon(catStyle(c.name)[0], g.color, 13, 'cic') + escapeHtml(c.name) + '</button>';
       }).join('') + '</div></div>';
   }).join('');
-  var categoryOptions = selectable.map(function(c) { return optionHtml(c.name, c.name === defaultCategory); }).join('');
+  var categoryOptions = (defaultCategory ? '' : '<option value="" selected></option>') + selectable.map(function(c) { return optionHtml(c.name, c.name === defaultCategory); }).join('');
   var payerOptions = config.payers.map(function(p) { return optionHtml(p, p === defaultPayer); }).join('');
   var methodOptions = config.paymentMethods.map(function(m) { return optionHtml(m, m === defaultMethod); }).join('');
   var onePayer = config.payers.length === 1;
@@ -2867,6 +2873,8 @@ function openInput(editId) {
   // 選んだカテゴリの残りと、記録したあとの残り
   function syncCtx() {
     var cat = catSel.value, el = document.getElementById('ctx');
+    el.style.display = cat ? '' : 'none';
+    if (!cat) { el.innerHTML = ''; return; }
     var c = config.categories.find(function(x) { return x.name === cat && x.budget > 0; }) ||
       config.categories.find(function(x) { return x.budget > 0 && x.members && x.members.indexOf(cat) !== -1; });
     var fund = fundOf(cat);
@@ -2918,13 +2926,14 @@ function openInput(editId) {
   // メモを書いている間は、記録するボタンをキーボードのすぐ上に出す(金額を入れている間は上げない)
   watchKeyboard();
   // 金額欄の幅を、入力した桁数に合わせる
-  function syncAmountWidth() { amountEl.style.width = Math.max(1, String(amountEl.value || '').length || 1) * 0.62 + 0.2 + 'em'; }
+  function syncAmountWidth() { amountEl.style.width = Math.max(1, String(amountEl.value || '').length || 1) * 0.66 + 0.2 + 'em'; }
   amountEl.addEventListener('input', syncAmountWidth);
   syncAmountWidth();
 
   document.querySelectorAll('#catChips .chip').forEach(function(b) {
     b.addEventListener('click', function() {
       catSel.value = b.dataset.cat;
+      document.getElementById('catChips').classList.remove('need');
       syncAll();
     });
   });
@@ -2992,6 +3001,14 @@ async function onSubmit(ev) {
   entry.riceAmount = document.getElementById('f_rice').value;
   entry.budgetWeek = STATE.getWeekChoice ? STATE.getWeekChoice() : null;
 
+  if (!entry.category) {
+    // カテゴリを選び忘れたとき: 上に戻して、選ぶところを赤く示す
+    if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
+    document.getElementById('catChips').classList.add('need');
+    document.getElementById('sheet').scrollTop = 0;
+    return;
+  }
+
   storageSet('lastPayer' + SPACE_KEY_SUFFIX, entry.payer);
   storageSet('lastMethod' + SPACE_KEY_SUFFIX, entry.paymentMethod);
 
@@ -3021,6 +3038,7 @@ async function onSubmit(ev) {
   } catch (err) {
     msg.className = 'msg err';
     msg.textContent = err.message || String(err);
+    msg.scrollIntoView({ block: 'nearest' }); // 下のボタンの帯に隠れないように(.msg の scroll-margin)
   }
 }
 
@@ -3850,10 +3868,14 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-7';
+var APP_VERSION = '2026-12-03-8';
 var CHANGELOG = [
+  { version: '2026-12-03-8', title: '「今日使った額」に、すべての支払いを入れます', items: [
+    'ホームの「今日使った額」に、予算のないカテゴリの支払いも入れるようにしました。今日の日付で記録した支払いの合計です',
+    '支払いを記録する画面は、カテゴリを何も選んでいない状態で開きます。選ばずに「記録する」を押すと、選ぶところが赤くなります'
+  ] },
   { version: '2026-12-03-7', title: 'ホームの「今日」を「今日使った額」に変えました', items: [
-    'グラフの下の「今日」の金額は、今日の日付で使った額の合計です(予算のあるカテゴリの分)。分かるように名前を変えました'
+    'グラフの下の「今日」の金額は、今日の日付で使った額の合計です。分かるように名前を変えました'
   ] },
   { version: '2026-12-03-6', title: 'ホームのグラフで、予算を超えたかが分かります', items: [
     '「予算」の横線を引きました。今月の線がこれより上なら超過で、超えた分は赤くなります(今までのななめの点線はなくしました)',
