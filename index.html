@@ -433,6 +433,25 @@
   .fchip.on { background: var(--blue); border-color: transparent; }
   .whats-new .card { background: var(--white); }
   .quick, .list.lift { margin-top: 14px; }
+  /* 振替待ちは、細い1行(振替が必要な支払いがあるときだけ出る) */
+  .quick { margin-top: 6px; padding: 0; border-radius: 14px; }
+  .quick > button { justify-content: flex-start; gap: 8px; min-width: 0; min-height: 38px; padding: 6px 12px; font-size: 12px; color: var(--navy); font-family: inherit; }
+  .quick .qi { flex: none; width: 22px; height: 22px; border-radius: 32%; }
+  .quick b { flex: none; font-weight: 600; color: var(--warn); }
+  .quick .qf { flex: 1; min-width: 0; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .quick .qa { flex: none; font-size: 13.5px; font-weight: 600; }
+  .quick svg { flex: none; }
+  /* ホームの見出しの枠 */
+  .hcard.home { margin-top: 10px; padding: 12px 18px 10px; border-radius: 22px; }
+  .hcard.home .htop { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; }
+  .hcard.home .cap { line-height: 1.2; }
+  .hcard.home .big { font-size: clamp(34px, 10vw, 42px); font-weight: 300; margin-top: 0; line-height: 1.1; }
+  .pace2 { flex: none; display: flex; flex-direction: column; align-items: flex-end; margin-bottom: 3px; padding: 4px 10px; border-radius: 12px; font-size: 11px; line-height: 1.4; color: var(--good); background: var(--good-soft); white-space: nowrap; }
+  .pace2 b { font-size: 13px; font-weight: 600; }
+  .pace2.warn { color: var(--warn); background: var(--warn-soft); }
+  .hcard.home .hchart { margin: 6px -18px 0; }
+  .hcard.home .sub { margin-top: 4px; gap: 8px; align-items: baseline; white-space: nowrap; }
+  .hcard.home .stm { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10.5px; opacity: .8; }
   /* ホームの予算: カテゴリごとに1枚のガラスの札(.bcard)。行・週の残り・内訳をその中に入れる */
   .list.blist, .list.blist.lift { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; margin-top: 4px; }
   .blist .bgroup, .list.blist > .bgroup:first-child { padding: 9px 8px 0; }
@@ -515,12 +534,12 @@
   .lrow[data-other] .cic { width: 34px; height: 34px; }
   .brow .pc { font-size: 11px; color: var(--muted); margin-top: 1px; }
   /* 見出しの下の、ひとことの札(今日・今週・先月との差)。入りきらないときは横に流す */
-  .ins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding: 2px 16px 4px; }
+  .ins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 6px; overflow-x: auto; scrollbar-width: none; margin-top: 6px; padding: 2px 16px 4px; }
   .ins::-webkit-scrollbar { display: none; }
-  .ins > div { border-radius: 16px; padding: 10px 13px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow);
+  .ins > div { border-radius: 14px; padding: 6px 12px; background: var(--card); border: 1px solid var(--edge); box-shadow: var(--shadow);
     -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
   .ins .t { font-size: 10.5px; color: var(--muted); white-space: nowrap; }
-  .ins .v { font-size: 16px; font-weight: 500; letter-spacing: -.02em; margin-top: 3px; white-space: nowrap; }
+  .ins .v { font-size: 16px; font-weight: 500; letter-spacing: -.02em; margin-top: 1px; white-space: nowrap; }
   /* 下のメニュー: 選んでいる場所に光るカプセル(.tcap)。押すと、ばねの動きで滑って移る。選んだものだけ名前を出す */
   .tabbar .tcap { position: absolute; top: 7px; bottom: 7px; left: 0; width: 20%; padding: 0 6px; pointer-events: none;
     transform: translateX(calc(var(--ti, 0) * 100%)); transition: transform .45s var(--spring); }
@@ -2092,7 +2111,11 @@ function renderHome() {
 
   // 上の枠に出すのは、振替のお知らせだけ(今週の残り・お米の残りは、そのカテゴリの行の下に出す)
   var quick = [];
-  if (pending.length) quick.push('<button type="button" id="quickNotice">' + tintIcon('swap', '#FBBF24', 18, 'qi') + '<span><div class="v num" style="color:var(--warn)">' + pending.length + '</div><div class="l">振替</div></span></button>');
+  if (pending.length) {
+    var pf = Object.keys(pendingByFund()), pSum = pending.reduce(function(sum, e) { return sum + Number(e.amount); }, 0);
+    quick.push('<button type="button" id="quickNotice" aria-label="振替のお知らせを開く">' + tintIcon('swap', '#FBBF24', 13, 'qi') + '<b>振替待ち</b><span class="qf">' +
+      escapeHtml(pf.length === 1 ? pf[0] + ' → 代表口座' : pending.length + '件') + '</span><span class="qa num">' + fmtYen(pSum) + '</span>' + icon('arrow', 13) + '</button>');
+  }
 
   var groupMembers = {};
   budgetCats.forEach(function(c) { if (c.parent) (groupMembers[c.parent] = groupMembers[c.parent] || []).push(c); });
@@ -2181,7 +2204,7 @@ function renderHome() {
   var paceHtml = '';
   if (hc && isCurrentMonth && remaining > 0) {
     var daysLeft = hc.days - dayNow + 1;
-    paceHtml = '<div class="pace' + (mood === 'warn' ? ' warn' : '') + '">あと' + daysLeft + '日・1日あたり <b class="num">' + fmtYen(Math.floor(remaining / daysLeft)) + '</b></div>';
+    paceHtml = '<div class="pace2' + (mood === 'warn' ? ' warn' : '') + '"><span>あと' + daysLeft + '日</span><span>1日あたり <b class="num">' + fmtYen(Math.floor(remaining / daysLeft)) + '</b></span></div>';
   }
   // ひとことの札
   var ins = [];
@@ -2206,9 +2229,8 @@ function renderHome() {
         '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
-        ? '<div class="hcard"><div class="cap">' + remLabel(remaining) + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + paceHtml +
-          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span><span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div>' +
-          (statementUntil ? '<div class="sub num" style="margin-top:4px; opacity:.75;"><span>カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで反映</span></div>' : '') + '</div>'
+        ? '<div class="hcard home"><div class="htop"><div><div class="cap">' + remLabel(remaining) + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + '</div>' + paceHtml + '</div>' +
+          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span>' + (statementUntil ? '<span class="stm">カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + 'まで</span>' : '') + '<span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div></div>'
         : '<div class="hcard"><div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0)) + '</div>') +
     '</div>' +
     (ins.length ? '<div class="ins">' + ins.join('') + '</div>' : '') +
@@ -2285,7 +2307,7 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
     for (i = 1; i <= days; i++) pcum.push(pcum[i - 1] + pper[i]);
     if (!pcum[days]) pcum = null;
   }
-  var W = 346, H = 104, PX = 22, TOP = 10, BASE = 96;
+  var W = 346, H = 76, PX = 16, TOP = 11, BASE = 71;
   // 縦の目盛りは、予算と今月の額に合わせる。先月が大きく上回るときは、先月の線を上で切る
   // (先月に合わせると、予算を超えていても今月の線が下に張り付いて、超過に見えない)
   var top = Math.max(totalBudget, cum[last], 1) * 1.12;
@@ -4055,8 +4077,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-12';
+var APP_VERSION = '2026-12-03-13';
 var CHANGELOG = [
+  { version: '2026-12-03-13', title: 'ホームの上のほうを、コンパクトにしました', items: [
+    'グラフの枠を小さくして、カテゴリが早く見えるようにしました',
+    '「振替待ち」を細い1行にして、どの積立から・いくらかを書きました。押すと内訳が出ます。振替が必要な支払いがあるときだけ出ます'
+  ] },
   { version: '2026-12-03-12', title: 'カード明細だけの支払いにも、メモを書けます', items: [
     'ホームの支払いの一覧で「+」の印がある行は、アプリで入力していないカード払いです。押すとメモを書けます(使用金額は変わりません)',
     '「共通|個人」の切り替えを、どのページでも同じ位置にしました。設定にも出ます',
