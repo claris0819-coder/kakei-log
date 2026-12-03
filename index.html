@@ -511,8 +511,12 @@
 </head>
 <body>
 <div id="splash" class="splash" aria-hidden="true">
-  <svg viewBox="70 86 340 340" width="132" height="132"><defs><linearGradient id="splashLine" gradientUnits="userSpaceOnUse" x1="104" y1="370" x2="376" y2="142"><stop offset="0" stop-color="#5B73FF"/><stop offset="1" stop-color="#5EEAD4"/></linearGradient></defs>
-  <g fill="none" stroke-linecap="round" stroke-width="46" stroke="url(#splashLine)"><path d="M104 256 H276"/><path d="M160 142 V370"/><path d="M232 192 V320"/><path d="M276 256 L376 370"/><path d="M276 256 L376 142"/></g></svg>
+  <svg viewBox="70 86 340 340" width="132" height="132"><defs>
+    <linearGradient id="splashLine" gradientUnits="userSpaceOnUse" x1="104" y1="370" x2="376" y2="142"><stop offset="0" stop-color="#5B73FF"/><stop offset="1" stop-color="#5EEAD4"/></linearGradient>
+    <clipPath id="splashClip"><path id="splashWave" transform="translate(0 401)" d="M-300 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 q40 -13 80 0 t80 0 V420 H-300 Z"/></clipPath>
+    <g id="splashGlyph" fill="none" stroke-linecap="round" stroke-width="46"><path d="M104 256 H276"/><path d="M160 142 V370"/><path d="M232 192 V320"/><path d="M276 256 L376 370"/><path d="M276 256 L376 142"/></g></defs>
+  <use href="#splashGlyph" stroke="url(#splashLine)" opacity=".22"/>
+  <use href="#splashGlyph" stroke="url(#splashLine)" clip-path="url(#splashClip)"/></svg>
   <div class="splash-name">Kakei-Log</div>
 </div>
 <div id="updateBar" class="update-bar" hidden></div>
@@ -648,13 +652,45 @@ function logout() {
   showLogin('ログアウトしました。');
 }
 
-// つなぎの画面を消す(最初の画面・ログインの画面・エラーの画面が出せるようになったとき)
-function hideSplash() {
+/* つなぎの画面(ロゴ)。薄い字の中に、下から色が満ちていく。満ちた高さが、開くまでの進み具合。
+   進み具合は、区切り(ログインの確認・設定・記録の読み込み)ごとに進め、その間も少しずつ動かす。
+   読み込みがすぐ終わっても、満ちるところが見えるよう、いちばん上までは SPLASH_MIN 秒かける */
+var SPLASH_MIN = 0.8;
+var SPLASH = { target: 0.12, shown: 0, t0: null, last: null, done: false };
+function splashStep(v) { if (v > SPLASH.target) SPLASH.target = v; }
+function splashAdd(d) { if (!SPLASH.done) SPLASH.target = Math.min(0.95, SPLASH.target + d); }
+function splashFrame(now) {
+  var el = document.getElementById('splash'), s = SPLASH;
+  if (!el || el.classList.contains('out')) return;
+  if (s.t0 === null) { s.t0 = now; s.last = now; }
+  var t = (now - s.t0) / 1000, dt = Math.min(0.1, (now - s.last) / 1000);
+  s.last = now;
+  if (!s.done && s.target < 0.9) s.target += (0.9 - s.target) * (1 - Math.exp(-dt * 0.25)); // 待っている間も、少しずつ
+  var goal = Math.min(s.target, t / SPLASH_MIN);
+  s.shown += (goal - s.shown) * (1 - Math.exp(-dt * (s.done ? 14 : 7)));
+  if (s.done && s.shown > 0.985) s.shown = 1;
+  var quiet = sheetQuiet();
+  document.getElementById('splashWave').setAttribute('transform', 'translate(' + (quiet ? 0 : -((t * 80) % 160)).toFixed(1) + ' ' + (401 - 290 * s.shown).toFixed(1) + ')');
+  if (!quiet) document.getElementById('splashLine').setAttribute('gradientTransform', 'rotate(' + (Math.sin(t * 1.5) * 24).toFixed(1) + ' 240 256)'); // 色の向きを、ゆっくり揺らす
+  if (s.shown >= 1) { splashOut(); return; }
+  requestAnimationFrame(splashFrame);
+}
+function splashOut() {
   var el = document.getElementById('splash');
   if (!el || el.classList.contains('out')) return;
   el.classList.add('out');
   setTimeout(function() { if (el.parentNode) el.parentNode.removeChild(el); }, 400);
 }
+// つなぎの画面を終える(最初の画面・ログインの画面・エラーの画面が出せるようになったとき)。色がいちばん上まで満ちてから消える
+function hideSplash() {
+  if (SPLASH.done || !document.getElementById('splash')) return;
+  SPLASH.done = true;
+  SPLASH.target = 1;
+  // 画面が裏にあって動きが止まっているときも、出したままにしない
+  var left = SPLASH.t0 === null ? 0 : Math.max(0, SPLASH_MIN * 1000 - (performance.now() - SPLASH.t0));
+  setTimeout(splashOut, left + 700);
+}
+requestAnimationFrame(splashFrame);
 
 function showLogin(message) {
   hideSplash();
@@ -895,7 +931,8 @@ async function getInitialData(personal) {
   if (personal === undefined) personal = IS_PERSONAL;
   var n = spaceNames(personal);
   if (personal) await ensurePersonalFiles();
-  var results = await Promise.all([readJson(n.config), readLog(n.log)]);
+  function tick(v) { splashAdd(0.25); return v; } // つなぎの画面の進み具合
+  var results = await Promise.all([readJson(n.config).then(tick), readLog(n.log).then(tick)]);
   return { config: results[0], log: applyOps(results[1], loadPendingOf(n.pending)).log };
 }
 
@@ -3728,8 +3765,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-2';
+var APP_VERSION = '2026-12-03-3';
 var CHANGELOG = [
+  { version: '2026-12-03-3', title: 'ロゴの画面に、動きを付けました', items: [
+    '開いている間、ロゴの字の中に下から色が満ちていきます。満ちた高さが、開くまでの進み具合です',
+    '色の向きが、ゆっくり揺れます'
+  ] },
   { version: '2026-12-03-2', title: '開いたときに、ロゴの画面が出ます', items: [
     'アプリを開いてから最初の画面が出るまで、「読み込み中...」の文字のかわりに、Kakei-Log のロゴを出します'
   ] },
@@ -4009,6 +4050,7 @@ async function boot() {
     return;
   }
   try {
+    splashStep(0.3);
     var data = await getInitialData();
     STATE.config = data.config;
     STATE.log = data.log;
