@@ -48,6 +48,8 @@
   svg.i { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
   button { font-family: inherit; color: inherit; }
   main { max-width: 480px; margin: 0 auto; padding-bottom: calc(92px + env(safe-area-inset-bottom)); min-height: 100vh; }
+  /* 共通/個人の切り替えで中身が横へ滑る間も、ページの幅を広げない(広がると、下のバーまで揺れることがある) */
+  .stage { overflow-x: clip; }
   .pad { padding: 0 16px; }
 
   /* 上の見出し。後ろの光の上に直接置き、数字はガラスの枠(.hcard)の中に入れる */
@@ -182,7 +184,7 @@
 
   /* 下のタブ */
   /* 下のタブは、画面の下の端にぴったり付ける(ホームバーの分は内側の余白にする) */
-  .tabbar { position: fixed; left: 50%; transform: translateX(-50%); width: 100%; max-width: 480px; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
+  .tabbar { position: fixed; left: 0; right: 0; margin: 0 auto; transform: translateZ(0); width: 100%; max-width: 480px; bottom: 0; height: calc(64px + env(safe-area-inset-bottom)); padding-bottom: env(safe-area-inset-bottom); box-sizing: border-box;
     background: var(--white); border-radius: 0; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(5, 1fr); align-items: center; z-index: 30; box-shadow: 0 -6px 18px rgba(0,0,0,.08); }
   .tabbar[hidden] { display: none; }
   .tabbar button { background: none; border: 0; height: 100%; display: grid; place-items: center; color: var(--muted); padding: 0; }
@@ -585,17 +587,20 @@
     -webkit-backdrop-filter: blur(22px) saturate(1.3); backdrop-filter: blur(22px) saturate(1.3); }
   .spsw button { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 6px 9px 6px 7px; border-radius: 999px; white-space: nowrap; }
   .toprow .spsw { flex: none; }
+  .toprow .pill-select { min-width: 104px; } /* 選べる月で幅が変わらないように */
   .toprow .right { flex: none; }
-  @media (max-width: 365px) { .toprow { gap: 6px; } .toprow .right { gap: 4px; } .toprow .round-btn { width: 36px; height: 36px; } .toprow .pill-select { padding: 8px 22px 8px 9px; font-size: 13px; background-position: right 7px center, 0 0; } .spsw button svg { display: none; } .spsw button { padding: 6px 9px; } }
+  @media (max-width: 365px) { .toprow { gap: 6px; } .toprow .right { gap: 4px; } .toprow .round-btn { width: 36px; height: 36px; } .toprow .pill-select { min-width: 0; padding: 8px 22px 8px 9px; font-size: 13px; background-position: right 7px center, 0 0; } .spsw button svg { display: none; } .spsw button { padding: 6px 9px; } }
   .spsw button.on { background: var(--blue); color: #fff; box-shadow: 0 4px 12px rgba(61,90,254,.4); }
   body.space-personal .spsw button.on, body.space-personal .seg button.active { box-shadow: 0 4px 12px rgba(16,185,129,.4); }
   body.space-personal .tabbar button.add { box-shadow: 0 8px 22px rgba(16,185,129,.45), inset 0 1px 0 rgba(255,255,255,.35); }
   body.space-personal button.btn { box-shadow: 0 8px 22px rgba(16,185,129,.38); }
-  /* 個人の画面の上に出す「だれの個人か」 */
-  .whose { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 10px; font-size: 12px; color: var(--muted); min-width: 0; }
-  .whose svg { flex: none; color: var(--blue); }
-  .whose b { color: var(--navy); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .whose span { flex: none; }
+  /* 「個人」の下に、だれの個人かを小さく出す。共通を見ているときも出したままにして、切り替えても何も動かないようにする */
+  .spsw button { height: 32px; padding-top: 0; padding-bottom: 0; justify-content: center; }
+  .spsw .who2 { display: flex; flex-direction: column; align-items: center; line-height: 14px; }
+  .spsw .who2 > span { display: flex; align-items: center; gap: 4px; }
+  .spsw .who2 small { max-width: 44px; font-size: 9px; font-weight: 600; line-height: 11px; opacity: .85; overflow: hidden; text-overflow: ellipsis; }
+  /* 横に滑って切り替わるときは、枠を下からせり上げない(下のバーと同じ形の枠が真後ろを通り、バーが揺れて見えるため) */
+  #app.enter.slid > *, #app.enter.slid .bcard, #app.enter.slid .blist .bgroup { animation: none; }
 </style>
 </head>
 <body>
@@ -612,8 +617,8 @@
 <div id="syncBar" class="update-bar" hidden></div>
 <div id="toast" class="toast" hidden></div>
 <div id="whatsNew"></div>
-<main id="app">
-</main>
+<div class="stage"><main id="app">
+</main></div>
 <nav class="tabbar" id="tabs" hidden></nav>
 <div class="sheet-wrap" id="sheetWrap" hidden><div class="sheet-dim" id="sheetDim"></div><div class="sheet" id="sheet"></div></div>
 
@@ -842,11 +847,11 @@ function saveDisplayName(name) {
   names[mail] = name;
   storageSet(NAMES_KEY, JSON.stringify(names));
 }
-// 個人の画面の上に出す。表示名がまだなら、Googleアカウントのアドレスを出す
+// 「個人」のボタンの中に出す。表示名がまだなら、Googleアカウントのアドレスを出す
 function whoHtml() {
   var who = displayName() || accountMail();
-  if (!IS_PERSONAL || !who) return '';
-  return '<div class="whose">' + icon('user', 14) + '<b>' + escapeHtml(who) + '</b><span>の個人</span></div>';
+  var label = icon('user', 15) + '個人';
+  return who ? '<span class="who2"><span>' + label + '</span><small>' + escapeHtml(who) + '</small></span>' : label;
 }
 function openNameSheet() {
   var mail = accountMail();
@@ -856,7 +861,7 @@ function openNameSheet() {
     '<form id="nameForm" autocomplete="off" novalidate>' +
       '<div class="field"><label for="n_name">名前</label><input type="text" id="n_name" maxlength="' + NAME_MAX + '" value="' + escapeHtml((displayName() || GOOGLE_NAME).slice(0, NAME_MAX)) + '" placeholder="例: たろう"></div>' +
       '<div style="font-size:12px; color:var(--muted); margin:8px 2px 14px; line-height:1.7;">' +
-        '「個人」の画面の上に出ます<br>Googleアカウント: ' + escapeHtml(mail) + '<br>この端末に保存します。あとから「設定」で変えられます</div>' +
+        '画面の上の「個人」のボタンに出ます<br>Googleアカウント: ' + escapeHtml(mail) + '<br>この端末に保存します。あとから「設定」で変えられます</div>' +
       '<button type="submit" class="btn">保存</button>' +
     '</form>');
   bindSheetCommon();
@@ -1240,9 +1245,19 @@ function restoreSpace(c) {
   SELECTED_MONTH = c.month && logMonths().indexOf(c.month) !== -1 ? c.month : localMonthKey(new Date());
   EDITING_ID = null;
 }
-function showSpace() {
-  ENTER = true;
+// 画面を作り直す前に、いちばん上へ戻す。下へスクロールしたまま短い画面に替わると、iPhone がスクロールの位置を
+// 直す間、下のバーの座標が一瞬ずれることがある。少しの間だけ前の高さを保って、起きにくくする
+var HOLD_TIMER = null;
+function toTop() {
+  var app = document.getElementById('app');
+  clearTimeout(HOLD_TIMER);
+  app.style.minHeight = app.offsetHeight + 'px';
   window.scrollTo(0, 0);
+  HOLD_TIMER = setTimeout(function() { app.style.minHeight = ''; }, 450);
+}
+function showSpace() {
+  ENTER = SLID = true;
+  toTop();
   if (VIEW === 'dash') showDashboard(false); else render();
   renderSyncBar();
 }
@@ -1268,6 +1283,7 @@ async function switchSpace(personal) {
     if (cached) {
       restoreSpace(cached);
     } else {
+      toTop();
       document.getElementById('app').innerHTML = '<div class="loading">読み込み中...</div>';
       await slideApp(into, '', 200);
       var data = await getInitialData(personal);
@@ -2036,17 +2052,17 @@ function logMonths() {
   return Object.keys(set).sort().reverse();
 }
 function heroTopHtml(months, selected, selectId, rightHtml) {
-  return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select>' + spaceSwitchHtml() + '<div class="right">' + rightHtml + '</div></div>' + whoHtml();
+  return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select>' + spaceSwitchHtml() + '<div class="right">' + rightHtml + '</div></div>';
 }
 // 月を選ばない画面(設定など)の見出し。切り替えの位置は、ほかの画面と同じ
 function titleTopHtml(title) {
-  return '<div class="hero"><div class="toprow"><h1>' + title + '</h1>' + spaceSwitchHtml() + '<div class="right"></div></div>' + whoHtml() + '</div>';
+  return '<div class="hero"><div class="toprow"><h1>' + title + '</h1>' + spaceSwitchHtml() + '<div class="right"></div></div></div>';
 }
 // 共通/個人の切り替え。今どちらを見ているかが、どの画面でも上に出る
 function spaceSwitchHtml() {
   return '<div class="spsw" role="group" aria-label="表示する家計">' +
     '<button type="button" data-spsw="shared"' + (IS_PERSONAL ? '' : ' class="on" aria-pressed="true"') + '>' + icon('people', 15) + '共通</button>' +
-    '<button type="button" data-spsw="personal"' + (IS_PERSONAL ? ' class="on" aria-pressed="true"' : '') + '>' + icon('user', 15) + '個人</button></div>';
+    '<button type="button" data-spsw="personal"' + (IS_PERSONAL ? ' class="on" aria-pressed="true"' : '') + '>' + whoHtml() + '</button></div>';
 }
 // 残り / 超過の見出しと金額。予算を超えたら「残り -¥X」ではなく「超過 ¥X」(赤)
 function remLabel(rem, word) { return rem < 0 ? (word || '') + '超過' : (word || '') + '残り'; }
@@ -2062,11 +2078,14 @@ function bigYen(n, extraClass) {
 }
 // 画面を開いたとき・月を替えたときだけ、数字を数え上げ、枠を下から出す(行の開閉などの作り直しでは動かさない)
 var ENTER = true;
+var SLID = false; // 共通/個人の切り替えで、横から滑って入るとき
 function enterFx() {
   var app = document.getElementById('app');
   app.classList.remove('enter');
   if (!ENTER) return;
   ENTER = false;
+  app.classList.toggle('slid', SLID);
+  SLID = false;
   if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   void app.offsetWidth;
   app.classList.add('enter');
@@ -3258,7 +3277,7 @@ function switchView(view) {
   });
   // 光るカプセルを、選んだ場所(左から何番目か)へ滑らせる
   document.getElementById('tabs').style.setProperty('--ti', { input: 0, history: 1, dash: 3, settings: 4 }[view] || 0);
-  window.scrollTo(0, 0);
+  toTop();
   if (view === 'dash') showDashboard(false);
   else render();
 }
@@ -4077,8 +4096,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-13';
+var APP_VERSION = '2026-12-03-14';
 var CHANGELOG = [
+  { version: '2026-12-03-14', title: '共通と個人で、画面の位置をそろえました', items: [
+    '「○○の個人」の行をなくし、名前は上の「個人」のボタンの中に出すようにしました。切り替えても、枠の位置が変わりません',
+    '切り替えたときに、下のメニューが揺れて見えにくいように、動きを整えました'
+  ] },
   { version: '2026-12-03-13', title: 'ホームの上のほうを、コンパクトにしました', items: [
     'グラフの枠を小さくして、カテゴリが早く見えるようにしました',
     '「振替待ち」を細い1行にして、どの積立から・いくらかを書きました。押すと内訳が出ます。振替が必要な支払いがあるときだけ出ます'
