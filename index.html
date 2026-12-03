@@ -44,6 +44,8 @@
     font-weight: 400; color: var(--navy); background: var(--bg);
   }
   body.sheet-open { overflow: hidden; }
+  body { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+  input, textarea { -webkit-user-select: text; user-select: text; }
   .num { font-family: system-ui, -apple-system, "Helvetica Neue", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.02em; }
   svg.i { fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; display: block; }
   button { font-family: inherit; color: inherit; }
@@ -302,7 +304,7 @@
   .sgrp { background: var(--white); border-radius: 22px; padding: 6px 16px; margin: 0 16px 14px; box-shadow: var(--shadow); }
   .srow { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 0; border: 0; border-bottom: 1px solid var(--border); font-size: 15px; font-weight: 600; width: 100%; background: none; text-align: left; }
   .sgrp > .srow:last-child { border-bottom: 0; }
-  .srow .l { display: flex; align-items: center; gap: 12px; }
+  .srow .l { display: flex; align-items: center; gap: 12px; flex: none; white-space: nowrap; }
   .srow .l svg { color: var(--muted); }
   .srow .l .cic svg { color: #fff; }
   .srow .r { color: var(--muted); font-weight: 400; font-size: 13px; display: flex; align-items: center; gap: 6px; text-align: right; overflow-wrap: anywhere; }
@@ -326,7 +328,12 @@
     background: var(--navy); color: var(--bg); border-radius: 16px; padding: 12px 16px; font-size: 13px; font-weight: 600; line-height: 1.6; box-shadow: var(--shadow); }
   .toast[hidden] { display: none; }
   .whats-new { position: fixed; inset: 0; z-index: 50; background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 20px; }
-  .whats-new .card { margin: 0; width: 100%; max-width: 440px; max-height: 80vh; overflow-y: auto; }
+  .whats-new .card { margin: 0; width: 100%; max-width: 440px; max-height: 80vh; overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
+  .whats-new .wn-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 6px; background: var(--white); }
+  .whats-new .wn-head h2 { margin: 0; }
+  .whats-new .wn-head button { flex: none; width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--track); color: var(--navy); display: grid; place-items: center; }
+  .whats-new .ver small { display: block; font-weight: 400; opacity: .75; }
+  body.modal-open { overflow: hidden; }
   .whats-new h2 { font-size: 17px; color: var(--navy); margin-bottom: 6px; letter-spacing: 0; }
   .whats-new .ver { font-size: 12px; color: var(--muted); margin: 12px 0 4px; font-weight: 600; }
   .whats-new ul { margin: 0; padding-left: 18px; font-size: 13px; line-height: 1.7; }
@@ -993,6 +1000,7 @@ async function writeJson(name, obj) {
 
 /* ---------- データ操作(旧Apps Script版のCode.gsと同じ処理) ---------- */
 
+var AMOUNT_MAX = 9999999; // 打ち間違いで桁が増えたものを、そのまま記録しない
 function validateEntry(entry) {
   if (!entry || !entry.date || !entry.payer || !entry.category || !entry.paymentMethod) {
     throw new Error('必須項目が入力されていません');
@@ -1001,6 +1009,7 @@ function validateEntry(entry) {
   if (!isFinite(amount) || amount <= 0) {
     throw new Error('金額を正しく入力してください');
   }
+  if (amount > AMOUNT_MAX) throw new Error('金額が大きすぎます(' + fmtYen(AMOUNT_MAX) + ' まで)');
   return amount;
 }
 
@@ -3143,6 +3152,7 @@ function openInput(editId) {
   watchKeyboard();
   // 金額欄の幅を、入力した桁数に合わせる
   function syncAmountWidth() { amountEl.style.width = Math.max(1, String(amountEl.value || '').length || 1) * 0.66 + 0.2 + 'em'; }
+  amountEl.addEventListener('input', function() { if (amountEl.value.length > 7) amountEl.value = amountEl.value.slice(0, 7); }); // 7桁まで
   amountEl.addEventListener('input', syncAmountWidth);
   syncAmountWidth();
 
@@ -4166,8 +4176,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-17';
+var APP_VERSION = '2026-12-03-18';
 var CHANGELOG = [
+  { version: '2026-12-03-18', title: '初めて使う人の目で見て、細かいところを直しました', items: [
+    '更新のお知らせと更新履歴に、上の × を付けました。一番下まで送らなくても閉じられます',
+    '金額は 7桁(¥9,999,999)までにしました。打ち間違いで桁が増えたものが、そのまま記録されないようにするためです',
+    '画面を長押ししても、文字の「コピー」などのメニューが出ないようにしました'
+  ] },
   { version: '2026-12-03-17', title: '月の最終結果は、精算が終わってから出ます', items: [
     '資産の画面の「予算の結果」とカテゴリごとの内訳は、月末の精算が終わり、PCアプリで結果を確定すると出ます。それまでは「精算待ち」と出ます',
     '精算の前は、明細がそろっておらず数字が変わるためです。途中の残りは、ホームで見られます'
@@ -4449,19 +4464,23 @@ function showWhatsNew(all) {
   if (!all && !seen) items = CHANGELOG.slice(0, 1);
   if (!items.length) return;
   document.getElementById('whatsNew').innerHTML = '<div class="whats-new"><div class="card">' +
-    '<h2>' + (all ? '更新履歴' : 'アプリが更新されました') + '</h2>' +
+    '<div class="wn-head"><h2>' + (all ? '更新履歴' : 'アプリが更新されました') + '</h2><button type="button" id="whatsNewX" aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
     items.map(function(c) {
-      return '<div class="ver">' + escapeHtml(c.version) + ' ' + escapeHtml(c.title) + '</div><ul>' +
+      return '<div class="ver">' + escapeHtml(c.title) + '<small class="num">' + escapeHtml(c.version) + '</small></div><ul>' +
         c.items.map(function(t) { return '<li>' + escapeHtml(t) + '</li>'; }).join('') + '</ul>';
     }).join('') +
     '<button type="button" class="btn" id="whatsNewOk" style="margin-top:12px;">' + (all ? '閉じる' : 'OK') + '</button>' +
   '</div></div>';
-  document.getElementById('whatsNewOk').addEventListener('click', function() {
+  var closeNew = function() {
     storageSet(SEEN_VERSION_KEY, APP_VERSION);
     document.getElementById('whatsNew').innerHTML = '';
+    document.body.classList.remove('modal-open');
     askNameIfNeeded();
-  });
+  };
+  document.getElementById('whatsNewOk').addEventListener('click', closeNew);
+  document.getElementById('whatsNewX').addEventListener('click', closeNew);
   window.scrollTo(0, 0);
+  document.body.classList.add('modal-open');
 }
 
 var lastUpdateCheck = 0;
