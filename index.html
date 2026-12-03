@@ -54,8 +54,13 @@
   .hero { position: relative; padding: calc(14px + env(safe-area-inset-top)) 16px 0; }
   .hero.title { padding: calc(16px + env(safe-area-inset-top)) 22px 8px; }
   .hero.title h1 { margin: 6px 0 0; font-size: 26px; font-weight: 600; letter-spacing: .04em; }
-  .toprow { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .toprow .right { display: flex; gap: 8px; }
+  /* 左右を同じ幅にして、共通/個人の切り替えをいつも真ん中に置く(右のボタンの数がページで違っても動かない) */
+  .toprow { display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; height: 44px; }
+  .toprow > :first-child { justify-self: start; }
+  .toprow .right { display: flex; gap: 8px; justify-self: end; }
+  .toprow h1 { margin: 0; padding-left: 4px; font-size: 20px; font-weight: 600; letter-spacing: .04em; white-space: nowrap; }
+  .round-btn.spin svg { animation: spin .8s linear infinite; }
+  @keyframes spin { to { transform: rotate(360deg); } }
   .pill-select { -webkit-appearance: none; appearance: none; width: auto; border: 1px solid var(--edge); color: var(--navy); border-radius: 999px;
     padding: 8px 30px 8px 14px; font-size: 14px; font-weight: 600; font-family: system-ui, -apple-system, sans-serif;
     background: var(--chev) no-repeat right 11px center, var(--card); }
@@ -297,6 +302,7 @@
   .sgrp > .srow:last-child { border-bottom: 0; }
   .srow .l { display: flex; align-items: center; gap: 12px; }
   .srow .l svg { color: var(--muted); }
+  .srow .l .cic svg { color: #fff; }
   .srow .r { color: var(--muted); font-weight: 400; font-size: 13px; display: flex; align-items: center; gap: 6px; text-align: right; overflow-wrap: anywhere; }
   .seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; background: var(--gray-soft); border-radius: 16px; padding: 5px; margin: 10px 0 12px; }
   .seg.two { grid-template-columns: repeat(2, 1fr); }
@@ -561,7 +567,7 @@
   .spsw button { display: flex; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font-size: 12.5px; font-weight: 600; padding: 6px 9px 6px 7px; border-radius: 999px; white-space: nowrap; }
   .toprow .spsw { flex: none; }
   .toprow .right { flex: none; }
-  @media (max-width: 365px) { .spsw button svg { display: none; } .spsw button { padding: 6px 9px; } }
+  @media (max-width: 365px) { .toprow { gap: 6px; } .toprow .right { gap: 4px; } .toprow .round-btn { width: 36px; height: 36px; } .toprow .pill-select { padding: 8px 22px 8px 9px; font-size: 13px; background-position: right 7px center, 0 0; } .spsw button svg { display: none; } .spsw button { padding: 6px 9px; } }
   .spsw button.on { background: var(--blue); color: #fff; box-shadow: 0 4px 12px rgba(61,90,254,.4); }
   body.space-personal .spsw button.on, body.space-personal .seg button.active { box-shadow: 0 4px 12px rgba(16,185,129,.4); }
   body.space-personal .tabbar button.add { box-shadow: 0 8px 22px rgba(16,185,129,.45), inset 0 1px 0 rgba(255,255,255,.35); }
@@ -1071,6 +1077,7 @@ function updateEntry(id, entry) {
   var rec = buildRecord(entry, id, amount);
   rec.createdAt = current.createdAt;
   rec.updatedAt = new Date().toISOString();
+  if (current.fromStatement) rec.fromStatement = true;
   // カテゴリと金額が変わっていなければ、振替済みの印を引き継ぐ
   if (current.fundMovedAt && current.category === rec.category && Number(current.amount) === amount) rec.fundMovedAt = current.fundMovedAt;
   if (rice) rec.riceAmount = rice;
@@ -1585,6 +1592,54 @@ function pairStatement() {
   out.left = wait.filter(function(e) { return !used[e.id]; });
   return out;
 }
+// アプリで入力していないカード払いに、メモを書く。資産データ.json はPCアプリのものなので書かず、
+// 明細と同じ日付・額・カテゴリの記録をログに足す(PCアプリもスマホも、額と日付で明細と結びつけて、メモを出す)。
+// 明細で数えている日の分なので、使用額は二重にならない。お米代はPCが記録から作り直すので、明細の値を引き継ぐ
+function openTxMemo(txId) {
+  var tx = null;
+  Object.keys((DASH.asset && DASH.asset.monthlySnapshots) || {}).some(function(m) {
+    tx = (DASH.asset.monthlySnapshots[m].transactions || []).filter(function(t) { return t._id === txId; })[0] || null;
+    return !!tx;
+  });
+  if (!tx) return;
+  var payers = STATE.config.payers, payer = storageGet('lastPayer' + SPACE_KEY_SUFFIX);
+  if (payers.indexOf(payer) === -1) payer = payers[0];
+  openSheet('txmemo',
+    '<div class="grab"></div><div class="sheet-head"><span>メモを書く</span><button type="button" data-close-sheet aria-label="閉じる">' + icon('close', 16, 2.2) + '</button></div>' +
+    '<form id="txMemoForm" autocomplete="off" novalidate>' +
+      '<div class="ctx" style="margin-top:4px;"><div class="t"><span class="who">' + catIcon(tx.category, 16) + escapeHtml(tx.category) + '</span><span class="flow num">' + fmtYen(-tx.amount) + '</span></div>' +
+        '<div class="note">' + escapeHtml(mdw(parseYmd(tx.date)) + ' ' + tx.desc) + '</div></div>' +
+      '<div class="memo-box">' + icon('pen', 15) + '<input type="text" id="m_memo" placeholder="メモ" aria-label="メモ" value="' + escapeHtml(tx.logMemo || '') + '"></div>' +
+      (payers.length > 1 ? '<div class="pick" id="m_payer" style="margin-top:6px;">' + payers.map(function(p) {
+        return '<button type="button" data-value="' + escapeHtml(p) + '"' + (p === payer ? ' class="active"' : '') + '>' + icon('user', 16) + escapeHtml(p) + '</button>';
+      }).join('') + '</div>' : '') +
+      '<button type="submit" class="btn">保存</button>' +
+    '</form>');
+  bindSheetCommon();
+  document.querySelectorAll('#m_payer button').forEach(function(b) {
+    b.addEventListener('click', function() {
+      payer = b.dataset.value;
+      document.querySelectorAll('#m_payer button').forEach(function(x) { x.classList.toggle('active', x === b); });
+    });
+  });
+  document.getElementById('txMemoForm').addEventListener('submit', function(ev) {
+    ev.preventDefault();
+    var memo = document.getElementById('m_memo').value.trim();
+    if (!memo) { showToast('メモを入れてください', true); return; }
+    var btn = this.querySelector('.btn');
+    if (btn.disabled) return;
+    btn.disabled = true;
+    var rec = buildRecord({ date: tx.date, payer: payer, category: tx.category, memo: memo, paymentMethod: STATE.config.paymentMethods.filter(function(m) { return String(m).indexOf('現金') === -1; })[0] || 'カード' }, crypto.randomUUID(), -tx.amount);
+    rec.createdAt = new Date().toISOString();
+    rec.fromStatement = true; // 明細にあとから書いたメモ。相手の iPhone には「記録がありました」と知らせない
+    if (tx.riceAmount) rec.riceAmount = tx.riceAmount;
+    queueOp('add', rec.id, rec);
+    closeSheet();
+    render();
+    showToast('メモを書きました');
+    flushPending({ allowLogin: true });
+  });
+}
 // 支払いの一覧(ホームでカテゴリを開いたとき)。スマホで入力したものは、押すと直せる
 function payListHtml(items, names, showCat) {
   var pair = items.some(function(x) { return x.tx; }) || assetLastCardDate() ? pairStatement() : { byTx: {}, left: [] };
@@ -1598,9 +1653,9 @@ function payListHtml(items, names, showCat) {
     if (!memo) sub.push('メモなし'); // アプリで入力していないカード払い(明細だけ)も、メモを書かなかった入力も
     if (e) sub.push(e.paymentMethod + (STATE.config.payers.length > 1 ? '・' + e.payer : ''));
     if (x.rice) sub.push('お米代 ' + fmtYen(x.rice) + ' は別');
-    var d = parseYmd(x.date), tag = e ? 'button' : 'div';
-    return '<' + tag + (e ? ' type="button" data-edit="' + escapeHtml(e.id) + '"' : '') + ' class="pay"><span class="pd num">' + (d.getMonth() + 1) + '/' + d.getDate() + '<small>' + WEEKDAYS[d.getDay()] + '</small></span>' +
-      '<span class="pt"><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(sub.join('・')) + '</small></span><span class="pa num">' + fmtYen(x.amount) + '</span>' + (e ? icon('pen', 13) : '<i></i>') + '</' + tag + '>';
+    var d = parseYmd(x.date);
+    return '<button type="button" ' + (e ? 'data-edit="' + escapeHtml(e.id) + '"' : 'data-txmemo="' + escapeHtml(t._id) + '"') + ' class="pay"><span class="pd num">' + (d.getMonth() + 1) + '/' + d.getDate() + '<small>' + WEEKDAYS[d.getDay()] + '</small></span>' +
+      '<span class="pt"><b>' + escapeHtml(title) + '</b><small>' + escapeHtml(sub.join('・')) + '</small></span><span class="pa num">' + fmtYen(x.amount) + '</span>' + icon(e ? 'pen' : 'plus', 13) + '</button>';
   }
   function newest(a, b) {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
@@ -1964,6 +2019,10 @@ function logMonths() {
 function heroTopHtml(months, selected, selectId, rightHtml) {
   return '<div class="toprow"><select class="pill-select" id="' + selectId + '" aria-label="月">' + monthOptionsHtml(months, selected) + '</select>' + spaceSwitchHtml() + '<div class="right">' + rightHtml + '</div></div>' + whoHtml();
 }
+// 月を選ばない画面(設定など)の見出し。切り替えの位置は、ほかの画面と同じ
+function titleTopHtml(title) {
+  return '<div class="hero"><div class="toprow"><h1>' + title + '</h1>' + spaceSwitchHtml() + '<div class="right"></div></div>' + whoHtml() + '</div>';
+}
 // 共通/個人の切り替え。今どちらを見ているかが、どの画面でも上に出る
 function spaceSwitchHtml() {
   return '<div class="spsw" role="group" aria-label="表示する家計">' +
@@ -2193,6 +2252,9 @@ function renderHome() {
   document.querySelectorAll('#app .pay[data-edit]').forEach(function(b) {
     b.addEventListener('click', function() { openInput(b.dataset.edit); });
   });
+  document.querySelectorAll('#app .pay[data-txmemo]').forEach(function(b) {
+    b.addEventListener('click', function() { openTxMemo(b.dataset.txmemo); });
+  });
   if (hc) hc.bind('使用 ' + fmtYen(totalUsed), '予算 ' + fmtYen(totalBudget));
   enterFx();
 }
@@ -2365,13 +2427,11 @@ function renderSettings() {
   }
   var mail = storageGet(LOGIN_HINT_KEY) || '';
   document.getElementById('app').innerHTML =
-    '<div class="hero title"><h1>設定</h1></div>' +
+    titleTopHtml('設定') +
     '<div class="section-label"><span>画面の色</span></div>' +
     '<div class="sgrp">' + seg('theme', [['auto', 'phone', '自動'], ['light', 'sun', 'ホワイト'], ['dark', 'moon', 'ブラック']], theme) +
       '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
-    '<div class="section-label"><span>表示する家計</span></div>' +
-    '<div class="sgrp">' + seg('space', [['shared', 'people', '共通'], ['personal', 'user', '個人']], IS_PERSONAL ? 'personal' : 'shared', true) +
-      (mail ? '<button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '「個人」の表示名</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button>' : '') + '</div>' +
+    (mail ? '<div class="section-label"><span>「個人」の表示名</span></div><div class="sgrp"><button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '表示名</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button></div>' : '') +
     (IS_PERSONAL ? catSettingsHtml() : '') +
     '<div class="section-label"><span>アプリ</span></div>' +
     '<div class="sgrp">' +
@@ -2387,16 +2447,8 @@ function renderSettings() {
       renderSettings();
     });
   });
-  document.querySelectorAll('#app [data-space]').forEach(function(b) {
-    b.addEventListener('click', function() {
-      switchSpace(b.dataset.space === 'personal');
-    });
-  });
   bindCatSettings();
-  document.getElementById('settingsRefresh').addEventListener('click', async function() {
-    await refreshData();
-    showToast('読み込み直しました');
-  });
+  document.getElementById('settingsRefresh').addEventListener('click', function() { refreshData(); });
   document.getElementById('historyBtn').addEventListener('click', function() { showWhatsNew(true); });
   if (document.getElementById('nameBtn')) document.getElementById('nameBtn').addEventListener('click', openNameSheet);
   document.getElementById('logoutBtn').addEventListener('click', function() {
@@ -2835,19 +2887,23 @@ function applyEditOp(cfg, op) {
 
 async function refreshData() {
   var btn = document.getElementById('refreshBtn');
-  if (btn) btn.disabled = true;
-  var personal = IS_PERSONAL;
+  if (btn) { if (btn.disabled) return; btn.disabled = true; btn.classList.add('spin'); }
+  var personal = IS_PERSONAL, before = {};
+  STATE.log.forEach(function(e) { before[e.id] = true; });
   if (personal && PC_MANAGED === null) PC_MANAGED_ERROR = '';
   try {
+    await new Promise(function(r) { setTimeout(r, 450); }); // 回っているのが見えるだけの間
     var data = await getInitialData(personal);
     if (IS_PERSONAL !== personal) return;
+    var added = data.log.filter(function(e) { return !before[e.id]; }).length;
     STATE.config = data.config;
     STATE.log = data.log;
     render();
+    showToast(added ? '新しい記録が ' + added + '件ありました' : '最新の状態です');
     loadAssetInBackground(true);
     flushPending({ allowLogin: true });
   } catch (err) {
-    if (btn) btn.disabled = false;
+    if (btn) { btn.disabled = false; btn.classList.remove('spin'); }
     if (IS_PERSONAL !== personal) return;
     alert(err.message || String(err));
   }
@@ -3194,7 +3250,7 @@ async function fileModifiedTime(name) {
 
 async function showDashboard(forceReload) {
   if (!DASH.asset || forceReload) {
-    document.getElementById('app').innerHTML = '<div class="loading">資産データを読み込み中...</div>';
+    document.getElementById('app').innerHTML = titleTopHtml('資産') + '<div class="loading">資産データを読み込み中...</div>';
     var personal = IS_PERSONAL, dash = DASH;
     try {
       var results = await Promise.all([readJson(ASSET_FILE_NAME), fileModifiedTime(ASSET_FILE_NAME)]);
@@ -3208,11 +3264,11 @@ async function showDashboard(forceReload) {
       if (personal) { try { phoneOnly = !(await checkPcManaged()); } catch (e) { /* 下のエラーを出す */ } }
       if (VIEW !== 'dash' || IS_PERSONAL !== personal) return;
       if (phoneOnly) {
-        document.getElementById('app').innerHTML = '<div class="hero title"><h1>資産</h1></div>' +
+        document.getElementById('app').innerHTML = titleTopHtml('資産') +
           '<div class="card"><div class="empty-note" style="line-height:1.9;">資産の画面は、PCアプリでカードや銀行の明細を取り込むと使えます。<br>記録と予算の残りは「ホーム」、カテゴリと予算は「設定」で見られます</div></div>';
         return;
       }
-      document.getElementById('app').innerHTML =
+      document.getElementById('app').innerHTML = titleTopHtml('資産') +
         '<div class="card login-box"><p>' + escapeHtml(err.message || String(err)) +
         (IS_PERSONAL ? '' : '<br>(ダッシュボードは「資産データ.json」を共有されたアカウントだけが見られます)') + '</p>' +
         '<button type="button" class="btn" id="dashRetryBtn">再読み込み</button></div>';
@@ -3946,7 +4002,22 @@ function renderDashboard() {
     ENTER = true;
     renderDashboard();
   });
-  document.getElementById('dashRefreshBtn').addEventListener('click', function() { showDashboard(true); });
+  document.getElementById('dashRefreshBtn').addEventListener('click', async function() {
+    var btn = this, personal = IS_PERSONAL, dash = DASH, t0 = Date.now();
+    btn.disabled = true; btn.classList.add('spin');
+    try {
+      var r = await Promise.all([readJson(ASSET_FILE_NAME), fileModifiedTime(ASSET_FILE_NAME)]);
+      await new Promise(function(done) { setTimeout(done, Math.max(0, 600 - (Date.now() - t0))); });
+      var same = r[1] && r[1] === dash.savedAt;
+      dash.asset = r[0]; dash.savedAt = r[1];
+      if (IS_PERSONAL !== personal) return;
+      if (VIEW === 'dash') renderDashboard();
+      showToast(same ? '最新の状態です' : 'PCアプリの新しいデータを読み込みました');
+    } catch (err) {
+      btn.disabled = false; btn.classList.remove('spin');
+      showToast(err.message || String(err), true);
+    }
+  });
   document.querySelectorAll('#app [data-key]').forEach(function(row) {
     row.addEventListener('click', function() {
       var key = row.dataset.key;
@@ -3984,8 +4055,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-11';
+var APP_VERSION = '2026-12-03-12';
 var CHANGELOG = [
+  { version: '2026-12-03-12', title: 'カード明細だけの支払いにも、メモを書けます', items: [
+    'ホームの支払いの一覧で「+」の印がある行は、アプリで入力していないカード払いです。押すとメモを書けます(使用金額は変わりません)',
+    '「共通|個人」の切り替えを、どのページでも同じ位置にしました。設定にも出ます',
+    '右上の丸い矢印は、最新のデータを読み込み直すボタンです。押すと回り、終わると「最新の状態です」「新しい記録が○件ありました」と出ます'
+  ] },
   { version: '2026-12-03-11', title: 'ホームを、コンパクトにしました', items: [
     'カテゴリの枠、支払いの1件ずつの枠、スーパーの週とお米の欄を小さくして、1画面に多く見えるようにしました',
     'メモのない支払いには「メモなし」と出ます(今までの「明細」をやめました)。ペンの印がない行は、アプリで入力していないカード払いです'
