@@ -2100,23 +2100,42 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
     for (i = 1; i <= days; i++) pcum.push(pcum[i - 1] + pper[i]);
     if (!pcum[days]) pcum = null;
   }
-  var W = 346, H = 104, PX = 22, TOP = 10, BASE = 96, top = Math.max(totalBudget, cum[last], pcum ? pcum[days] : 0, 1);
+  var W = 346, H = 104, PX = 22, TOP = 10, BASE = 96;
+  // 縦の目盛りは、予算と今月の額に合わせる。先月が大きく上回るときは、先月の線を上で切る
+  // (先月に合わせると、予算を超えていても今月の線が下に張り付いて、超過に見えない)
+  var top = Math.max(totalBudget, cum[last], 1) * 1.12;
+  if (pcum && pcum[days] > top && pcum[days] <= top * 1.3) top = pcum[days];
+  var over = cum[last] > totalBudget;
   function px(d) { return PX + d / days * (W - PX * 2); }
   function py(v) { return BASE - v / top * (BASE - TOP); }
   var line = cum.map(function(v, d) { return (d ? 'L' : 'M') + px(d).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ');
   var ghost = '';
   if (pcum) {
-    var gy = py(pcum[days]);
-    ghost = '<path d="' + pcum.map(function(v, d) { return (d ? 'L' : 'M') + px(d).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ') +
+    var pName = isCurrentMonth ? '先月' : '前の月', cut = 0;
+    while (cut <= days && pcum[cut] <= top) cut++;
+    var gy = py(pcum[days]), right = px(Math.min(cut, days)) < W * .55;
+    ghost = '<path clip-path="url(#hcIn)" d="' + pcum.map(function(v, d) { return (d ? 'L' : 'M') + px(d).toFixed(1) + ' ' + py(v).toFixed(1); }).join(' ') +
       '" style="stroke:var(--muted)" stroke-opacity=".45" stroke-width="1.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
-      '<text x="' + (px(days) - 2) + '" y="' + (gy < 20 ? gy + 13 : gy - 6).toFixed(1) + '" text-anchor="end" font-size="9" style="fill:var(--muted)">' + (isCurrentMonth ? '先月' : '前の月') + '</text>';
+      (cut <= days
+        ? '<text id="hcPrev" x="' + (px(cut) + (right ? 5 : -5)).toFixed(1) + '" y="8" text-anchor="' + (right ? 'start' : 'end') + '" font-size="9" style="fill:var(--muted)">↑ ' + pName + 'は ' + fmtYen(pcum[days]) + ' まで</text>'
+        : '<text id="hcPrev" x="' + (px(days) - 2) + '" y="' + (gy < py(totalBudget) || gy > BASE - 14 ? gy - 5 : gy + 12).toFixed(1) + '" text-anchor="end" font-size="9" style="fill:var(--muted)">' + pName + '</text>');
   }
+  var by = py(totalBudget);
+  // 「予算」の字は右端の、線の上。月の後半まで線があって、左側が空いているときは左端
+  var budLeft = last > days * .6 && Math.max(cum[4], pcum ? pcum[4] : 0) < totalBudget * .9;
+  // 右端で、先月の線がすぐ上で終わるときは、線の下
+  var budY = !budLeft && pcum && pcum[days] <= top && py(pcum[days]) < by && by - py(pcum[days]) < 16 ? by + 11 : by - 4;
   var svg = '<div class="hchart" id="hChart"><svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="この月の使用額の積み上がり' + (pcum ? '(うすい線は前の月)' : '') + '">' +
     '<defs><linearGradient id="hcL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" style="stop-color:var(--tab-on)"/><stop offset="1" style="stop-color:var(--mint)"/></linearGradient>' +
     '<linearGradient id="hcF" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--mint); stop-opacity:.26"/><stop offset="1" style="stop-color:var(--mint); stop-opacity:0"/></linearGradient></defs>' +
-    '<path d="M' + px(0) + ' ' + py(0) + ' L' + px(days) + ' ' + py(totalBudget).toFixed(1) + '" style="stroke:var(--muted)" stroke-opacity=".6" stroke-width="1" stroke-dasharray="3 4" fill="none"/>' + ghost +
+    '<defs><clipPath id="hcIn"><rect x="0" y="' + TOP + '" width="' + W + '" height="' + (H - TOP) + '"/></clipPath>' +
+    '<clipPath id="hcUp"><rect x="0" y="0" width="' + W + '" height="' + by.toFixed(1) + '"/></clipPath></defs>' + ghost +
+    // 予算の線(横)。今月の線がこれを超えたら超過で、超えた分は赤
+    '<line id="hcBud" x1="' + px(0) + '" x2="' + px(days) + '" y1="' + by.toFixed(1) + '" y2="' + by.toFixed(1) + '" style="stroke:var(--navy)" stroke-opacity=".55" stroke-width="1" stroke-dasharray="4 3"/>' +
+    '<text x="' + (budLeft ? px(0) : px(days) - 2) + '" y="' + budY.toFixed(1) + '" text-anchor="' + (budLeft ? 'start' : 'end') + '" font-size="9" font-weight="600" style="fill:var(--navy)" fill-opacity=".8">予算</text>' +
     '<path d="' + line + ' L' + px(last).toFixed(1) + ' ' + BASE + ' L' + px(0) + ' ' + BASE + ' Z" fill="url(#hcF)"/>' +
     '<path class="ln" pathLength="1" d="' + line + '" stroke="url(#hcL)" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
+    (over ? '<path class="ln" id="hcOver" clip-path="url(#hcUp)" pathLength="1" d="' + line + '" style="stroke:var(--bad)" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
     '<line id="hcVl" y1="' + TOP + '" y2="' + BASE + '" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1"/>' +
     '<circle id="hcDt" r="5" style="fill:var(--mint)" stroke="#fff" stroke-width="2"/></svg></div>';
   function bind(restLabel, restLabel2) {
@@ -2126,6 +2145,7 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
     function show(d, scrubbing) {
       d = Math.max(1, Math.min(last, d));
       dt.setAttribute('cx', px(d)); dt.setAttribute('cy', py(cum[d]));
+      dt.style.fill = cum[d] > totalBudget ? 'var(--bad)' : 'var(--mint)';
       vl.setAttribute('x1', px(d)); vl.setAttribute('x2', px(d));
       vl.style.visibility = scrubbing ? 'visible' : 'hidden';
       if (scrubbing) lbl.innerHTML = mNum + '/' + d + ' まで <b>' + fmtYen(cum[d]) + '</b>';
@@ -3830,8 +3850,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-5';
+var APP_VERSION = '2026-12-03-6';
 var CHANGELOG = [
+  { version: '2026-12-03-6', title: 'ホームのグラフで、予算を超えたかが分かります', items: [
+    '「予算」の横線を引きました。今月の線がこれより上なら超過で、超えた分は赤くなります(今までのななめの点線はなくしました)',
+    '先月の使用額がとても多いときは、先月の線を上で切って、金額を字で出します'
+  ] },
   { version: '2026-12-03-5', title: '記録の画面の日付に「今日」と出ます', items: [
     '日付が今日のときは「今日 12/3(木)」のように出ます。押すと日付を変えられ、変えた日付で記録されます。今日以外の日付のときは、枠に色が付きます',
     '金額を入れている間は、「記録する」のボタンをキーボードの上に上げないようにしました(日付や支払い方法を選ぶ前に押してしまわないように)。メモを書いている間だけ上がります'
