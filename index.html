@@ -2018,7 +2018,7 @@ function renderHome() {
   function insChip(t, v, color) { ins.push('<div><div class="t">' + t + '</div><div class="v num"' + (color ? ' style="color:var(--' + color + ')"' : '') + '>' + v + '</div></div>'); }
   function diffChip(t, diff) { insChip(t, (diff > 0 ? '+' : (diff < 0 ? '−' : '±')) + fmtYen(Math.abs(diff)), diff > 0 ? 'warn' : (diff < 0 ? 'good' : '')); }
   if (hc && isCurrentMonth) {
-    insChip('今日', fmtYen(byDay[nowDay] || 0));
+    insChip('今日使った額', fmtYen(byDay[nowDay] || 0));
     budgetCats.forEach(function(c) {
       if (!(c.weeklyBudget > 0)) return;
       var w = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
@@ -3850,8 +3850,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-6';
+var APP_VERSION = '2026-12-03-7';
 var CHANGELOG = [
+  { version: '2026-12-03-7', title: 'ホームの「今日」を「今日使った額」に変えました', items: [
+    'グラフの下の「今日」の金額は、今日の日付で使った額の合計です(予算のあるカテゴリの分)。分かるように名前を変えました'
+  ] },
   { version: '2026-12-03-6', title: 'ホームのグラフで、予算を超えたかが分かります', items: [
     '「予算」の横線を引きました。今月の線がこれより上なら超過で、超えた分は赤くなります(今までのななめの点線はなくしました)',
     '先月の使用額がとても多いときは、先月の線を上で切って、金額を字で出します'
