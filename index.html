@@ -3821,25 +3821,33 @@ function plCompare(o) {
   else if (r < 0 && p < r) { line = o.prevName + "より、超過が " + fmtYen(r - p) + " 減りました"; good = true; }
   return { box: "", line: line ? '<div class="vs' + (good ? " good" : "") + '">' + line + "</div>" : "" };
 }
-// 今月の残りが7日以内(今日を含む)で、この10日以内の支払いまで取り込んであるか(取り込む前は、まだ使っていないように見えるため)
+// 今月の残りが7日以内(今日を含む)で、この10日以内の支払いが、記録か取り込みで入っているか(入っていないと、まだ使っていないように見えるため)
 function plNearEnd(a, month) {
   var d = new Date(), t = ymd(d);
   if (month !== t.slice(0, 7) || new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() - d.getDate() >= 7) return false;
   var since = ymd(addDays(d, -10));
+  if (STATE.log.some(function(e) { return e.date && e.date >= since && e.date <= t; })) return true;
   return Object.keys(a.monthlySnapshots || {}).some(function(m) {
     return a.monthlySnapshots[m].transactions.some(function(x) {
       return (x.countMonth || m) === month && x.amount < 0 && !x.excluded && x.category !== TRANSFER_CATEGORY && x.date >= since && x.date <= t;
     });
   });
 }
+// 月の途中の残りは、ホームの大きな数字と同じにする(スマホの記録もすぐ入る)。ホームに出ない予算(電気代などの固定費)は、
+// 予算どおり払うものとみなすので、残りはそのまま「月末に残る見込みの上限」になる。月が終わったら plTotals(固定費も含む)で結果を出す
+function plOngoing(month) {
+  var used = 0, budget = 0;
+  STATE.config.categories.forEach(function(c) { if (c.budget > 0) { budget += c.budget; used += catBudgetUsage(c, month); } });
+  return { used: used, budget: budget, rem: budget - used };
+}
 function pledgeCardsHtml(a, month, t) {
   var people = plAllowancePeople(a);
   if (!people.length) return '';
-  var p = plTotals(a, month, t);
   var start = a.pledgeStart || '2026-12';
   var trial = month < start;
   var ongoing = month >= localMonthKey(new Date());
-    var rec = (a.pledgeMonths || {})[month] || {};
+  var full = plTotals(a, month, t), p = ongoing ? plOngoing(month) : full;
+  var rec = (a.pledgeMonths || {})[month] || {};
   var info = plReserveInfo(a);
   var prevM = plAddMonths(month, -1), prevSnap = (a.monthlySnapshots || {})[prevM], prevRec = (a.pledgeMonths || {})[prevM] || {};
   var prevRem = prevSnap && (prevSnap.transactions || []).length ? plTotals(a, prevM, dashTotals(a, prevM)).rem : null;
@@ -3878,7 +3886,8 @@ function pledgeCardsHtml(a, month, t) {
     if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額を2人で半分ずつ、月末の精算で家計に戻します。</div>';
   }
   if (trial) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分は精算に入りません。</div>';
-  h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
+  if (ongoing) h += '<div class="pl-note">ホームと同じ残りです(予算 ' + fmtYen(p.budget) + ' / 使用 ' + fmtYen(p.used) + ')。ホームに出ない電気代などの固定費は、予算どおり払うものとしています。月が終わると、固定費も含めた予算 ' + fmtYen(full.budget) + ' で結果を出します。</div>';
+  else h += '<div class="pl-note">対象: 毎月の生活費の予算 ' + fmtYen(p.budget) + '(お小遣い・積立から払う分・まとめ払い・お米枠を除く)/ 使用 ' + fmtYen(p.used) + '</div>';
   var html = '<div class="card' + (p.rem < 0 ? ' pl-over' : '') + '">' + h + '</div>';
 
   if (info) {
@@ -3914,6 +3923,7 @@ function renderDashboard() {
   var prev = months[months.indexOf(month) - 1];
   var delta = prev ? nw.total - netWorthForMonth(a, prev).total : null;
   var t = dashTotals(a, month);
+  var thisMonth = month >= localMonthKey(new Date());
 
   function tile(label, value, cls) {
     return '<div class="kpi-tile"><div class="label">' + label + '</div><div class="value ' + (cls || '') + '">' + value + '</div></div>';
@@ -4078,13 +4088,20 @@ function renderDashboard() {
     pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
-    '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>' +
-    (budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
+    // 今月の内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。終わった月は、振り返りとしてここに出す
+    (thisMonth
+      ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">今月の残りは、ホームで見られます</div>' +
+        '<div class="pl-note">月が終わると、カテゴリごとの内訳がここに出ます。前の月の内訳は、上で月を選ぶと見られます。</div>' +
+        '<button type="button" class="btn" id="goHome" style="margin-top:12px;">ホームで見る</button></div>'
+      : '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>') +
+    (!thisMonth && budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
     '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' +
     ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
     '<div class="section-label"><span>PCアプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(取込・分類はPCで行います)</span></div>';
 
+  var goHome = document.getElementById('goHome');
+  if (goHome) goHome.addEventListener('click', function() { SELECTED_MONTH = localMonthKey(new Date()); switchView('input'); });
   document.getElementById('dashMonthSelect').addEventListener('change', function() {
     DASH.month = this.value;
     ENTER = true;
@@ -4143,8 +4160,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-15';
+var APP_VERSION = '2026-12-03-16';
 var CHANGELOG = [
+  { version: '2026-12-03-16', title: '今月の残りは、ホームにまとめました', items: [
+    '資産の画面では、今月のカテゴリごとの内訳を出さないようにしました(PCアプリに取り込んだ分しか入らず、ホームと違う残りが出ていたため)。終わった月の内訳は、今までどおり見られます',
+    '「予算の結果」の月の途中の残りは、ホームと同じ額になりました'
+  ] },
   { version: '2026-12-03-15', title: '「予算の結果」を、先月の結果と比べるようにしました', items: [
     '資産の画面で、月の途中は「先月はいくら残したか」を今月の目標として出します。まだ使っていない予算で「約○日早まります」と出すのをやめました',
     '今月の見込みの「約○日早まります」は、残り7日になってから出ます(最近の支払いがPCアプリに取り込まれているとき)',
