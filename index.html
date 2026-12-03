@@ -190,7 +190,7 @@
   .chip .cic { width: 23px; height: 23px; }
   .chip.on { background: var(--gc); border-color: var(--gc); color: #fff; box-shadow: 0 4px 12px color-mix(in srgb, var(--gc) 45%, transparent); }
   .chip.on .cic { background: rgba(255,255,255,.26) !important; box-shadow: none; }
-  /* 記録するボタンは、画面の下にいつも出しておく(上の欄が長くても、スクロールせずに押せる)。キーボードが出ている間は、その上(--kb) */
+  /* 記録するボタンは、画面の下にいつも出しておく(上の欄が長くても、スクロールせずに押せる)。メモを書いている間だけ、キーボードの上(--kb) */
   .submit-bar { position: sticky; bottom: var(--kb, 0px); z-index: 3; margin: 0 -18px; padding: 10px 18px calc(12px + env(safe-area-inset-bottom));
     background: linear-gradient(to bottom, transparent, var(--white) 16px); }
   .sheet.kb .submit-bar { padding-bottom: 10px; }
@@ -220,7 +220,12 @@
   .meta > div { position: relative; min-width: 0; }
   .meta .wide { grid-column: 1 / -1; }
   .meta svg.i.lead { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
-  .meta input[type=date] { padding-left: 34px; padding-right: 6px; font-weight: 600; font-size: 16px; letter-spacing: -0.02em; }
+  /* 日付は「今日 12/3(木)」のように字で見せる。日付の入力欄は、その上に透明で重ねてあり、押すと日付を選べる */
+  .meta .datebox { display: flex; align-items: center; min-height: 44px; padding: 0 8px 0 34px; border-radius: 14px; background: var(--gray-soft); font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; }
+  .meta .datebox b { color: var(--blue); font-weight: 700; margin-right: 6px; }
+  .meta .datebox.other { box-shadow: inset 0 0 0 1.5px var(--warn); }
+  .meta .datebox input[type=date]::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; }
+  .meta .datebox input[type=date] { position: absolute; inset: 0; width: 100%; height: 100%; min-height: 0; padding: 0; opacity: 0; }
   .pick { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; background: var(--gray-soft); border-radius: 14px; padding: 4px; min-height: 44px; }
   .pick button { display: flex; align-items: center; justify-content: center; gap: 6px; border: 0; border-radius: 11px; background: none; color: var(--muted); font-size: 14px; font-weight: 600; padding: 6px 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .pick button.active { background: var(--white); color: var(--navy); box-shadow: 0 2px 8px rgba(0,0,0,.18); }
@@ -1800,7 +1805,8 @@ function syncKeyboard() {
   var sheet = document.getElementById('sheet'), vv = window.visualViewport;
   if (!sheet || !vv) return;
   var a = document.activeElement;
-  var typing = !!(a && sheet.contains(a) && /^(INPUT|TEXTAREA)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'date');
+  // 金額などの数字を入れている間は上げない(日付や支払い方法を選ぶ前に、確定のつもりで押してしまうため)。上げるのは、メモを書いている間だけ
+  var typing = !!(a && sheet.contains(a) && (a.tagName === 'TEXTAREA' || (a.tagName === 'INPUT' && a.type === 'text')));
   var kb = typing ? Math.round(window.innerHeight - vv.height - vv.offsetTop) : 0;
   if (kb < 80 || kb > window.innerHeight * 0.65) kb = 0; // キーボードらしくない値は使わない
   sheet.style.setProperty('--kb', kb + 'px');
@@ -1814,6 +1820,17 @@ function watchKeyboard() {
   window.visualViewport.addEventListener('scroll', syncKeyboard);
   document.addEventListener('focusin', syncKeyboard);
   document.addEventListener('focusout', function() { setTimeout(syncKeyboard, 60); });
+}
+// 記録の画面の日付の字。今日なら「今日」を付けて、今日の日付だと分かるようにする。ほかの日は枠に色を付けて、変えてあることを知らせる
+function syncDateLabel() {
+  var input = document.getElementById('f_date'), label = document.getElementById('dateLabel');
+  if (!input || !label) return;
+  var box = label.parentNode, v = input.value, today = new Date();
+  if (!v) { label.textContent = '日付を選ぶ'; box.classList.add('other'); return; }
+  var d = parseYmd(v);
+  var word = v === ymd(today) ? '今日' : (v === ymd(addDays(today, -1)) ? '昨日' : '');
+  label.innerHTML = (word ? '<b>' + word + '</b>' : '') + escapeHtml((d.getFullYear() === today.getFullYear() ? '' : d.getFullYear() + '/') + mdw(d));
+  box.classList.toggle('other', v !== ymd(today));
 }
 function bindSheetCommon() {
   document.querySelectorAll('#sheet [data-close-sheet]').forEach(function(b) { b.addEventListener('click', closeSheet); });
@@ -2783,7 +2800,7 @@ function openInput(editId) {
         '<div id="riceAmountBox" style="margin-top:8px;' + (defaultRice ? '' : ' display:none;') + '"><label>お米代</label><input type="number" id="f_rice" inputmode="numeric" placeholder="0" value="' + escapeHtml(defaultRice || '') + '"></div>' +
       '</div>' +
       '<div class="meta">' +
-        '<div>' + icon('week', 16).replace('class="i"', 'class="i lead"') + '<input type="date" id="f_date" value="' + escapeHtml(defaultDate) + '" aria-label="日付"></div>' +
+        '<div class="datebox">' + icon('week', 16).replace('class="i"', 'class="i lead"') + '<span id="dateLabel"></span><input type="date" id="f_date" value="' + escapeHtml(defaultDate) + '" aria-label="日付"></div>' +
         '<div class="pick" data-pick="f_method">' + config.paymentMethods.map(function(m) {
           return '<button type="button" data-value="' + escapeHtml(m) + '">' + icon(String(m).indexOf('現金') !== -1 ? 'cash' : 'card', 16) + escapeHtml(m) + '</button>';
         }).join('') + '</div>' +
@@ -2878,7 +2895,7 @@ function openInput(editId) {
     });
     sync();
   });
-  // キーボードが出ている間は、記録するボタンをキーボードのすぐ上に出す(キーボードを閉じなくても押せる)
+  // メモを書いている間は、記録するボタンをキーボードのすぐ上に出す(金額を入れている間は上げない)
   watchKeyboard();
   // 金額欄の幅を、入力した桁数に合わせる
   function syncAmountWidth() { amountEl.style.width = Math.max(1, String(amountEl.value || '').length || 1) * 0.62 + 0.2 + 'em'; }
@@ -2895,6 +2912,9 @@ function openInput(editId) {
   riceEl.addEventListener('input', syncCtx);
   amountEl.addEventListener('input', syncCtx);
   dateInput.addEventListener('change', syncAll);
+  dateInput.addEventListener('change', syncDateLabel);
+  dateInput.addEventListener('input', syncDateLabel);
+  syncDateLabel();
   document.querySelectorAll('#sheet .week-opt').forEach(function(b) {
     b.addEventListener('click', function() { weekChoice = b.dataset.week; weekChosenByHand = true; syncWeekBox(); syncCtx(); });
   });
@@ -3810,12 +3830,16 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-4';
+var APP_VERSION = '2026-12-03-5';
 var CHANGELOG = [
+  { version: '2026-12-03-5', title: '記録の画面の日付に「今日」と出ます', items: [
+    '日付が今日のときは「今日 12/3(木)」のように出ます。押すと日付を変えられ、変えた日付で記録されます。今日以外の日付のときは、枠に色が付きます',
+    '金額を入れている間は、「記録する」のボタンをキーボードの上に上げないようにしました(日付や支払い方法を選ぶ前に押してしまわないように)。メモを書いている間だけ上がります'
+  ] },
   { version: '2026-12-03-4', title: '記録の画面を、見やすく押しやすくしました', items: [
     'カテゴリを、親カテゴリごとにまとめて並べました。同じ親のカテゴリは同じ色で、薄い色の枠で囲んでいます。並びは、設定の順番のままです',
     '「記録する」のボタンは、画面の下にいつも出ています。金額を入れたあと、スクロールしなくても押せます',
-    'キーボードが出ている間は、ボタンがキーボードのすぐ上に出ます'
+    'メモを書いている間は、ボタンがキーボードのすぐ上に出ます'
   ] },
   { version: '2026-12-03-3', title: 'ロゴの画面に、動きを付けました', items: [
     '開いている間、ロゴの字の中に下から色が満ちていきます。満ちた高さが、開くまでの進み具合です',
