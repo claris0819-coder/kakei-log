@@ -123,23 +123,36 @@
   .list > .bdetail:last-child { border-bottom: 0; }
   .bdetail .line { display: flex; justify-content: space-between; gap: 8px; padding: 3px 0; }
   .bdetail .line b { color: var(--navy); font-weight: 600; }
+  .sums { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 14px; line-height: 1.5; }
+  .sums.sub { justify-content: flex-start; font-size: 11.5px; }
+  .sums b { color: var(--navy); font-weight: 600; }
+  .week-card .wk1 { display: flex; align-items: center; gap: 4px; }
+  .week-card .wn { font-weight: 600; white-space: nowrap; }
+  .week-card .wr { margin-left: auto; white-space: nowrap; }
+  .week-card .wr b { font-size: 14px; font-weight: 600; }
+  .week-card .wk2 { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 10px; font-size: 11px; line-height: 1.5; }
+  .week-card .bar-outer { margin: 4px 0 3px; height: 5px; }
+  .week-card .wk1 .week-nav-btn { width: 30px; height: 26px; min-height: 0; padding: 0; line-height: 1; }
+  .box.rice { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 10px; }
+  .box.rice small { font-size: 11px; }
   /* カテゴリを開いたときの、支払いの一覧 */
   .cv { display: inline-block; width: 6px; height: 6px; margin: 0 0 3px 8px; border: solid var(--muted); border-width: 0 1.6px 1.6px 0; transform: rotate(45deg); opacity: .7; }
   .cv.up { transform: translateY(3px) rotate(-135deg); }
-  .pays { margin-top: 8px; color: var(--muted); }
-  .pays .ph { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; font-weight: 600; padding: 8px 0 4px; }
+  .pays { margin-top: 2px; color: var(--muted); }
+  .pays .ph { display: flex; justify-content: space-between; gap: 8px; font-size: 11.5px; font-weight: 600; padding: 4px 0 3px; }
   .pays .ph small { font-weight: 400; font-size: 11px; }
   .pays .pn { font-size: 12px; padding: 6px 0; }
-  .pay { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 13px; gap: 8px; align-items: center; width: 100%; min-height: 46px; padding: 6px 0; border: 0; border-top: 1px solid var(--border); background: none; color: var(--navy); font-family: inherit; text-align: left; }
-  .pay .pd { font-size: 13px; font-weight: 600; line-height: 1.2; }
-  .pay .pd small { display: block; font-size: 10px; font-weight: 400; color: var(--muted); }
-  .pay .pt b { display: block; font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
-  .pay .pt small { display: block; font-size: 11px; color: var(--muted); overflow-wrap: anywhere; }
-  .pay .pa { font-size: 15px; font-weight: 600; white-space: nowrap; }
+  .pay { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto 12px; gap: 7px; align-items: center; width: 100%; padding: 3px 0; border: 0; border-top: 1px solid var(--border); background: none; color: var(--navy); font-family: inherit; text-align: left; }
+  .pay .pd { font-size: 12px; font-weight: 600; line-height: 1.2; }
+  .pay .pd small { display: block; font-size: 9.5px; font-weight: 400; color: var(--muted); }
+  .pay .pt b, .pay .pt small { display: block; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pay .pt b { font-size: 13px; font-weight: 600; }
+  .pay .pt small { font-size: 10.5px; color: var(--muted); }
+  .pay .pa { font-size: 13.5px; font-weight: 600; white-space: nowrap; }
   .pay svg { color: var(--muted); opacity: .7; }
   .list > .pays { margin: 0; padding-bottom: 10px; border-bottom: 1px solid var(--border); }
   .lrow.open { border-bottom: 0; }
-  .bdetail .box { background: var(--gray-soft); border-radius: 14px; padding: 10px 12px; margin-top: 8px; }
+  .bdetail .box { background: var(--gray-soft); border-radius: 12px; padding: 5px 10px; margin-top: 5px; }
   .lrow { display: grid; grid-template-columns: 40px 1fr auto; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); }
   .lrow.tap { cursor: pointer; }
   .lrow .cic { width: 40px; height: 40px; }
@@ -416,13 +429,13 @@
   .quick, .list.lift { margin-top: 14px; }
   /* ホームの予算: カテゴリごとに1枚のガラスの札(.bcard)。行・週の残り・内訳をその中に入れる */
   .list.blist, .list.blist.lift { background: none; border: 0; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; padding: 0; margin-top: 4px; }
-  .blist .bgroup, .list.blist > .bgroup:first-child { padding: 16px 8px 0; }
-  .bcard { border-radius: 22px; padding: 2px 14px; margin-top: 8px; transition: transform .18s var(--spring); }
+  .blist .bgroup, .list.blist > .bgroup:first-child { padding: 9px 8px 0; }
+  .bcard { border-radius: 18px; padding: 2px 12px; margin-top: 5px; transition: transform .18s var(--spring); }
   .bcard:active { transform: scale(.975); }
   .bcard .brow, .bcard .bsub, .bcard .bdetail { border-bottom: 0; }
   .bcard .brow.child { padding-left: 0; }
   .bcard .bsub { padding-left: 60px; }
-  .bcard .bdetail { border-top: 1px solid var(--border); padding-top: 10px; }
+  .bcard .bdetail { border-top: 1px solid var(--border); padding: 6px 0 6px; }
   .bdetail.pop { animation: pop .4s var(--spring) backwards; transform-origin: top; }
   .brow .rm { font-weight: 300; font-size: 20px; letter-spacing: -.03em; }
   .bdetail .box, .dash-life { background: var(--inset); }
@@ -482,13 +495,18 @@
   .ring .cic svg { filter: none; }
   /* ホームの予算の札: 使った割合だけ、札の中を色が左から満ちる(.fill)。内訳を開いても、満ちるのは上の行だけ */
   .bcard { overflow: hidden; }
-  .bhead { position: relative; z-index: 0; margin: -2px -14px; padding: 2px 14px; }
+  .bhead { position: relative; z-index: 0; margin: -2px -12px; padding: 2px 12px; }
   .bhead .fill { position: absolute; inset: 0 auto 0 0; z-index: -1; pointer-events: none;
     background: linear-gradient(90deg, var(--f1), var(--f2) calc(100% - 26px), transparent); }
   .bhead .fill.full { background: linear-gradient(90deg, rgba(248,113,113,.36), rgba(248,113,113,.16)); }
-  .bcard .brow { grid-template-columns: 40px 1fr auto; }
-  .bcard .brow .cic { width: 40px; height: 40px; }
-  .bcard .bsub { padding-left: 52px; }
+  .bcard .brow { grid-template-columns: 34px 1fr auto; gap: 10px; padding: 6px 0; }
+  .bcard .brow.has-sub { padding-bottom: 0; }
+  .bcard .brow .cic { width: 34px; height: 34px; }
+  .bcard .brow .nm { line-height: 1.25; }
+  .bcard .brow .pc { margin-top: 0; line-height: 1.3; }
+  .bcard .bsub { padding: 0 0 6px 44px; font-size: 11.5px; }
+  .lrow[data-other] { grid-template-columns: 34px 1fr auto; gap: 10px; padding: 6px 0; }
+  .lrow[data-other] .cic { width: 34px; height: 34px; }
   .brow .pc { font-size: 11px; color: var(--muted); margin-top: 1px; }
   /* 見出しの下の、ひとことの札(今日・今週・先月との差)。入りきらないときは横に流す */
   .ins { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; overflow-x: auto; scrollbar-width: none; margin-top: 10px; padding: 2px 16px 4px; }
@@ -1465,16 +1483,11 @@ function weekCardHtml(c, log) {
   function navBtn(dir, label, disabled) {
     return '<button type="button" class="week-nav-btn" data-week-nav="' + dir + '" aria-label="' + (dir < 0 ? '前の週' : '次の週') + '"' + (disabled ? ' disabled' : '') + '>' + label + '</button>';
   }
-  return '<div style="display:flex; align-items:center; gap:6px; margin-bottom:4px;">' +
-      navBtn(-1, '‹', monday <= r.min) +
-      '<span style="flex:1; text-align:center; font-size:12px; color:var(--muted); font-weight:700;">' + name + escapeHtml(w.range) + '</span>' +
-      navBtn(1, '›', monday >= r.max) +
-    '</div>' +
-    '<div class="top" style="font-size:12px;"><span style="color:var(--muted);">使用</span><span class="amt">' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span></div>' +
+  return '<div class="wk1">' + navBtn(-1, '‹', monday <= r.min) + '<span class="wn">' + name + escapeHtml(w.range) + '</span>' + navBtn(1, '›', monday >= r.max) +
+      '<span class="wr">' + remLabel(wRem) + ' <b class="num" style="color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(wRem) + '</b></span></div>' +
     '<div class="bar-outer"><div class="bar-inner ' + wBarClass + '" style="width:' + wPct + '%"></div></div>' +
-    '<div style="font-size:11px; margin-top:4px; color:var(--muted);">' + remLabel(wRem) + ' <span style="font-weight:700; color:' + (wRem < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(wRem) + '</span>' +
-    '</div><div style="font-size:11px; margin-top:2px; color:var(--muted);">' + (w.weekNo === 1 ? '今月の最初の週です'
-      : (w.carryover < 0 ? '先週までの超過 <span style="color:var(--bad); font-weight:700;">' : '先週までの余り <span style="font-weight:700;">') + fmtYen(Math.abs(w.carryover)) + '</span>(予算には足しません)') + '</div>';
+    '<div class="wk2 num"><span>使用 ' + fmtYen(w.spent) + ' / ' + fmtYen(c.weeklyBudget) + '</span>' +
+      (w.weekNo === 1 ? '' : '<span>先週までの' + (w.carryover < 0 ? '超過 <b style="color:var(--bad)">' : '余り <b>') + fmtYen(Math.abs(w.carryover)) + '</b>(足しません)</span>') + '</div>';
 }
 
 // 週の切り替えは週予算の部分だけ描き直す(入力中の内容を消さないため)
@@ -1582,7 +1595,8 @@ function payListHtml(items, names, showCat) {
     var sub = [];
     if (showCat && title !== x.category) sub.push(x.category);
     if (t && title !== t.desc) sub.push(t.desc);
-    if (e) sub.push(e.paymentMethod + (STATE.config.payers.length > 1 ? '・' + e.payer : '')); else sub.push('明細');
+    if (!memo) sub.push('メモなし'); // アプリで入力していないカード払い(明細だけ)も、メモを書かなかった入力も
+    if (e) sub.push(e.paymentMethod + (STATE.config.payers.length > 1 ? '・' + e.payer : ''));
     if (x.rice) sub.push('お米代 ' + fmtYen(x.rice) + ' は別');
     var d = parseYmd(x.date), tag = e ? 'button' : 'div';
     return '<' + tag + (e ? ' type="button" data-edit="' + escapeHtml(e.id) + '"' : '') + ' class="pay"><span class="pd num">' + (d.getMonth() + 1) + '/' + d.getDate() + '<small>' + WEEKDAYS[d.getDay()] + '</small></span>' +
@@ -2052,25 +2066,28 @@ function renderHome() {
     }
     var subRice = ricePool(c, log, SELECTED_MONTH);
     if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(subRice.remaining, 'お米の') + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
+    if (HOME_OPEN[c.name]) subs = [];
     if (subs.length) html = html.replace('class="brow child"', 'class="brow child has-sub"') + '<div class="bsub" data-cat="' + escapeHtml(c.name) + '">' + subs.join('') + '</div>';
     html = '<div class="bhead">' + fill + html + '</div>';
     function bcard(inner) { return head + '<div class="bcard" style="--i:' + ci + '">' + inner + '</div>'; }
     if (!HOME_OPEN[c.name]) return bcard(html);
-    var d = '<div class="bdetail"><div class="line"><span>使用金額</span><b class="num">' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></div>';
+    // 上のまとめ: 使用金額・親の残り・(まとめた予算なら)中のカテゴリごとの額を、詰めて並べる
+    var d = '<div class="bdetail"><div class="sums num"><span>使用金額 <b>' + fmtYen(used) + ' / ' + fmtYen(c.budget) + '</b></span>';
     var members = c.parent ? groupMembers[c.parent] : null;
     if (members && members.length >= 2) {
       var gB = 0, gU = 0;
       members.forEach(function(m) { gB += m.budget; gU += (usage[m.name] || 0); });
-      d += '<div class="line"><span>' + escapeHtml(c.parent) + ' ' + remLabel(gB - gU) + '</span><b class="num" style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(gB - gU) + '</b></div>';
+      d += '<span>' + escapeHtml(c.parent) + 'の' + remLabel(gB - gU) + ' <b style="color:' + (gB - gU < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(gB - gU) + '</b></span>';
     }
+    d += '</div>';
+    var memList = (c.members || []).filter(function(m) { return memberUsage[m] > 0; }).sort(function(x, y) { return memberUsage[y] - memberUsage[x]; });
+    if (memList.length) d += '<div class="sums sub num">' + memList.map(function(m) { return '<span>' + escapeHtml(m) + ' <b>' + fmtYen(memberUsage[m]) + '</b></span>'; }).join('') + '</div>';
     if (c.weeklyBudget > 0) d += '<div class="box week-card" data-category="' + escapeHtml(c.name) + '">' + weekCardHtml(c, log) + '</div>';
     var crp = ricePool(c, log, SELECTED_MONTH);
     if (crp) {
-      d += '<div class="box"><div class="line"><span>お米枠 ' + remLabel(crp.remaining) + '</span><b class="num" style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></div>' +
-        '<div>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</div></div>';
+      d += '<div class="box rice num"><span>お米の' + remLabel(crp.remaining) + ' <b style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></span>' +
+        '<small>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</small></div>';
     }
-    (c.members || []).filter(function(m) { return memberUsage[m] > 0; }).sort(function(x, y) { return memberUsage[y] - memberUsage[x]; })
-      .forEach(function(m) { d += '<div class="line"><span>' + escapeHtml(m) + '</span><b class="num">' + fmtYen(memberUsage[m]) + '</b></div>'; });
     var payItems = [], payNames = c.members || [c.name];
     payNames.forEach(function(m) { budgetUsage(m, SELECTED_MONTH, undefined, undefined, payItems); });
     d += payListHtml(payItems, payNames, !!c.members);
@@ -3967,8 +3984,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-10';
+var APP_VERSION = '2026-12-03-11';
 var CHANGELOG = [
+  { version: '2026-12-03-11', title: 'ホームを、コンパクトにしました', items: [
+    'カテゴリの枠、支払いの1件ずつの枠、スーパーの週とお米の欄を小さくして、1画面に多く見えるようにしました',
+    'メモのない支払いには「メモなし」と出ます(今までの「明細」をやめました)。ペンの印がない行は、アプリで入力していないカード払いです'
+  ] },
   { version: '2026-12-03-10', title: 'ホームでカテゴリを押すと、支払いの一覧が出ます', items: [
     'その月にそのカテゴリで使った支払いが、新しい順に1件ずつ出ます(日付・メモ・支払い方法・金額)。合計は「使用金額」と同じです',
     'ペンの印がある行は、スマホで入力したものです。押すと、その場で直したり消したりできます',
