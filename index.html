@@ -166,6 +166,8 @@
     transform: translateY(100%); transition: transform .6s cubic-bezier(0.25, 0.8, 0.25, 1); }
   .sheet-wrap.in .sheet-dim { opacity: 1; }
   .sheet-wrap.in .sheet { transform: none; }
+  /* 上がる途中は、カーソルを見せない(iPhoneのカーソルは画面の動きに遅れてついてきて、最後に飛ぶ) */
+  .sheet.opening input { caret-color: transparent !important; }
   .sheet-wrap.closing { pointer-events: none; }
   /* 支払いの記録は、画面の上近くまで広げる */
   .sheet.tall { height: calc(100dvh - env(safe-area-inset-top) - 12px); max-height: none; padding-bottom: 0; }
@@ -208,11 +210,13 @@
   .ctx .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .ctx .who { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
   .ctx .who .cic { width: 30px; height: 30px; }
-  .ctx .flow { display: flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 600; white-space: nowrap; }
+  .ctx .cr { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; min-width: 0; }
+  .ctx .cl { font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
+  .ctx .flow { display: flex; align-items: center; gap: 6px; font-size: 18px; font-weight: 600; white-space: nowrap; }
   .ctx .flow .from { color: var(--muted); font-size: 15px; font-weight: 400; }
   .ctx .mt { height: 6px; border-radius: 3px; background: var(--track); margin-top: 9px; overflow: hidden; position: relative; }
   .ctx .mt i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 3px; }
-  .ctx .s { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); margin-top: 7px; }
+  .ctx .s { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 12px; font-size: 12px; color: var(--muted); margin-top: 7px; }
   .ctx .s span { display: inline-flex; align-items: center; gap: 5px; }
   .ctx .s b { color: var(--navy); font-weight: 600; font-size: 13px; }
   .ctx .note { font-size: 12px; color: var(--muted); margin-top: 8px; line-height: 1.6; }
@@ -529,10 +533,10 @@
   body.space-personal .tabbar button.add { box-shadow: 0 8px 22px rgba(16,185,129,.45), inset 0 1px 0 rgba(255,255,255,.35); }
   body.space-personal button.btn { box-shadow: 0 8px 22px rgba(16,185,129,.38); }
   /* 個人の画面の上に出す「だれの個人か」 */
-  .who { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 10px; font-size: 12px; color: var(--muted); min-width: 0; }
-  .who svg { flex: none; color: var(--blue); }
-  .who b { color: var(--navy); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
-  .who span { flex: none; }
+  .whose { display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 10px; font-size: 12px; color: var(--muted); min-width: 0; }
+  .whose svg { flex: none; color: var(--blue); }
+  .whose b { color: var(--navy); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .whose span { flex: none; }
 </style>
 </head>
 <body>
@@ -783,7 +787,7 @@ function saveDisplayName(name) {
 function whoHtml() {
   var who = displayName() || accountMail();
   if (!IS_PERSONAL || !who) return '';
-  return '<div class="who">' + icon('user', 14) + '<b>' + escapeHtml(who) + '</b><span>の個人</span></div>';
+  return '<div class="whose">' + icon('user', 14) + '<b>' + escapeHtml(who) + '</b><span>の個人</span></div>';
 }
 function openNameSheet() {
   var mail = accountMail();
@@ -1721,7 +1725,7 @@ document.getElementById('toast').addEventListener('click', function() { this.hid
 // 下から出てくる画面(入力・振替のお知らせ)
 var SHEET = null; // 'input' | 'notice' | null
 var SHEET_MS = 600; // 上がる・下がる動きの長さ(CSSの .6s と同じ)
-var sheetCloseTimer = null;
+var sheetCloseTimer = null, sheetOpenTimer = null;
 function sheetQuiet() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
 function openSheet(kind, html) {
   var wrap = document.getElementById('sheetWrap'), sheet = document.getElementById('sheet');
@@ -1737,6 +1741,9 @@ function openSheet(kind, html) {
   // 下の外に置いた形で一度描いてから、次のコマで動かし始める
   wrap.classList.remove('in');
   wrap.hidden = false;
+  sheet.classList.add('opening');
+  clearTimeout(sheetOpenTimer);
+  sheetOpenTimer = setTimeout(function() { sheet.classList.remove('opening'); }, sheetQuiet() ? 100 : SHEET_MS + 350);
   void sheet.offsetHeight;
   var go = function() { if (SHEET && !wrap.classList.contains('closing')) wrap.classList.add('in'); };
   requestAnimationFrame(function() { requestAnimationFrame(go); });
@@ -2879,8 +2886,7 @@ function openInput(editId) {
       config.categories.find(function(x) { return x.budget > 0 && x.members && x.members.indexOf(cat) !== -1; });
     var fund = fundOf(cat);
     var hint = (config.hints && config.hints[cat]) || '';
-    var head = '<span class="who">' + catIcon(cat, 16) + escapeHtml(cat) + '</span>';
-    if (c && c.members) head += '<span class="tag">' + escapeHtml(c.name) + '</span>';
+    var head = '<span class="who">' + tintIcon(catStyle(cat)[0], (groups.filter(function(g) { return g.cats.some(function(x) { return x.name === cat; }); })[0] || { color: catStyle(cat)[1] }).color, 16, 'cic') + escapeHtml(cat) + '</span>';
     if (!c) {
       el.innerHTML = '<div class="t">' + head + (fund ? '<span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span>' : '') + '</div>' +
         '<div class="note">' + escapeHtml((fund ? fund + 'から払います。記録すると、振替のお知らせが出ます。' : '予算のないカテゴリです。') + hint) + '</div>';
@@ -2899,17 +2905,21 @@ function openInput(editId) {
       if (weekChoice === 'next') mon = addDays(mon, 7);
       var others = log.filter(function(e) { return e.id !== EDITING_ID; });
       var wRem = c.weeklyBudget - weeklyStatus(c, others, mon).spent;
-      weekHtml = '<span>' + icon('week', 14) + '<b class="num">' + fmtYen(wRem) + '</b>' +
-        (add ? '<span style="color:var(--muted);">' + icon('arrow', 12) + '</span><b class="num"' + (wRem - add < 0 ? ' style="color:var(--bad)"' : '') + '>' + fmtYen(wRem - add) + '</b>' : '') + '</span>';
+      var wk = Math.round((mon - mondayOf(new Date())) / 604800000);
+      weekHtml = '<span>' + (wk === 0 ? '今週' : (wk === 1 ? '来週' : 'その週')) + 'の残り ' + (add ? '<span class="num">' + fmtYen(wRem) + '</span>' + icon('arrow', 12) : '') +
+        '<b class="num"' + (wRem - add < 0 ? ' style="color:var(--bad)"' : '') + '>' + ctxRem(wRem - add) + '</b></span>';
     }
+    // 数字が何かを字で書く: 「今月の予算の残り」。親にまとめた予算なら「今月の娯楽費の予算の残り」
+    var monthWord = month === todayStr.slice(0, 7) ? '今月' : (+month.slice(5, 7)) + '月';
     el.innerHTML = '<div class="t">' + head +
-      '<span class="flow num">' + (add
-        ? '<span class="from">' + fmtYen(rem) + '</span><span style="color:var(--muted);">' + icon('arrow', 16) + '</span><span style="color:' + (rem2 < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + fmtYen(rem2) + '</span>'
-        : '<span style="color:' + (rem < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + fmtYen(rem) + '</span>') + '</span></div>' +
+      '<span class="cr"><span class="cl">' + monthWord + 'の' + (c.members ? escapeHtml(c.name) + 'の' : '') + '予算の残り</span><span class="flow num">' +
+        (add ? '<span class="from">' + fmtYen(rem) + '</span><span style="color:var(--muted);">' + icon('arrow', 16) + '</span>' : '') +
+        '<span style="color:' + (rem2 < 0 ? 'var(--bad)' : 'var(--navy)') + ';">' + ctxRem(rem2) + '</span></span></span></div>' +
       '<div class="mt"><i style="width:' + p2 + '%; background:' + pctColor((used + add) / c.budget * 100) + '; opacity:.4;"></i><i style="width:' + p + '%; background:' + pctColor(used / c.budget * 100) + ';"></i></div>' +
-      '<div class="s"><span class="num">' + fmtYen(used + add) + ' / ' + numFmt(c.budget) + '</span>' + weekHtml + '</div>' +
+      '<div class="s num"><span>使用 ' + fmtYen(used + add) + ' / 予算 ' + fmtYen(c.budget) + '</span>' + weekHtml + '</div>' +
       (hint ? '<div class="note">' + escapeHtml(hint) + '</div>' : '');
   }
+  function ctxRem(v) { return v < 0 ? '超過 ' + fmtYen(-v) : fmtYen(v); }
   function syncChips() {
     document.querySelectorAll('#catChips .chip').forEach(function(b) { b.classList.toggle('on', b.dataset.cat === catSel.value); });
   }
@@ -3868,8 +3878,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-03-8';
+var APP_VERSION = '2026-12-03-9';
 var CHANGELOG = [
+  { version: '2026-12-03-9', title: '記録の画面の予算の数字に、名前を付けました', items: [
+    'カテゴリを選ぶと出る数字に「今月の予算の残り」「使用」「予算」「今週の残り」と書きました。金額を入れると、記録したあとの残りが矢印の右に出ます',
+    '+を押したとき、金額のカーソルが上へ飛んで見えるのを直しました'
+  ] },
   { version: '2026-12-03-8', title: '「今日使った額」に、すべての支払いを入れます', items: [
     'ホームの「今日使った額」に、予算のないカテゴリの支払いも入れるようにしました。今日の日付で記録した支払いの合計です',
     '支払いを記録する画面は、カテゴリを何も選んでいない状態で開きます。選ばずに「記録する」を押すと、選ぶところが赤くなります'
