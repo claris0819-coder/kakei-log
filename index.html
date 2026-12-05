@@ -91,7 +91,7 @@
   .hero .saved { font-size: 11px; color: var(--muted); margin-top: 8px; }
   .spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70px; pointer-events: none; }
   .spark.nwc { height: auto; pointer-events: auto; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
-  .hcard.has-spark:has(.nwc) { padding-bottom: 104px; }
+  .hcard.has-spark:has(.nwc) { padding-bottom: 124px; }
   /* ホームのグラフ(この月の使用額の積み上がり)。指でなぞると、その日までの額が下に出る */
   .hchart { margin: 12px -22px 0; touch-action: pan-y; }
   .hchart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -4285,25 +4285,40 @@ function renderDashboard() {
   var series = months.map(function(m) { return netWorthForMonth(a, m).total; });
   var spark = '';
   if (series.length > 1) {
-    // 線と、下に月の名前。なぞる(押す)と、その月の額が上に出る
+    // 線と、左に金額の目盛り、下に月の名前。なぞる(押す)と、その月の額が上に出る
     var sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series), sN = series.length;
     if (sMax === sMin) sMax += 1;
-    var sx = function(i) { return 20 + i * 350 / (sN - 1); }, sy = function(v) { return 62 - (v - sMin) / (sMax - sMin) * 38; };
-    var line = 'M0,' + sy(series[0]).toFixed(1) + ' ' + series.map(function(v, i) { return 'L' + sx(i).toFixed(1) + ',' + sy(v).toFixed(1); }).join(' ') + ' L390,' + sy(series[sN - 1]).toFixed(1);
+    // 目盛り: きりのよい額を2〜4本
+    var raw = (sMax - sMin) / 2, pow = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var step = [1, 2, 2.5, 5, 10].filter(function(k) { return k * pow >= raw; })[0] * pow, ticks = [];
+    for (var pass = 0; pass < 2 && ticks.length < 2; pass++) {
+      if (pass) step /= 2;
+      ticks = [];
+      for (var tv = Math.ceil(sMin / step) * step; tv <= sMax + step * .01; tv += step) ticks.push(tv);
+    }
+    var lo = Math.min(sMin, ticks.length ? ticks[0] : sMin), hi = Math.max(sMax, ticks.length ? ticks[ticks.length - 1] : sMax);
+    var sx = function(i) { return 50 + i * 322 / (sN - 1); }, sy = function(v) { return 82 - (v - lo) / (hi - lo) * 54; };
+    var tickText = function(v) { return Math.abs(v) >= 10000 ? String(Math.round(v / 1000) / 10) + '万' : String(Math.round(v)); };
+    var line = series.map(function(v, i) { return (i ? 'L' : 'M') + sx(i).toFixed(1) + ',' + sy(v).toFixed(1); }).join(' ') + ' L390,' + sy(series[sN - 1]).toFixed(1);
     var every = Math.ceil(sN / 6), labels = '';
     months.forEach(function(m, i) {
       var lastPt = i === sN - 1;
-      if (lastPt || (i % every === 0 && (sN - 1 - i) * 350 / (sN - 1) >= 40)) {
-        labels += '<text x="' + sx(i).toFixed(1) + '" y="82" font-size="10" text-anchor="middle" style="fill:var(--muted)">' + (+m.slice(5, 7)) + '月</text>';
+      if (lastPt || (i % every === 0 && (sN - 1 - i) * 322 / (sN - 1) >= 40)) {
+        labels += '<text x="' + sx(i).toFixed(1) + '" y="104" font-size="10" text-anchor="middle" style="fill:var(--muted)">' + (+m.slice(5, 7)) + '月</text>';
       }
     });
-    spark = '<svg class="spark nwc" id="nwChart" viewBox="0 0 390 90" role="img" aria-label="純資産の推移"><path d="' + line + ' L390,90 L0,90 Z" style="fill:var(--blue-soft)"/>' +
+    spark = '<svg class="spark nwc" id="nwChart" viewBox="0 0 390 112" role="img" aria-label="純資産の推移">' +
+      '<path d="' + line + ' L390,112 L' + sx(0).toFixed(1) + ',112 Z" style="fill:var(--blue-soft)"/>' +
+      ticks.map(function(v) {
+        return '<line x1="46" x2="390" y1="' + sy(v).toFixed(1) + '" y2="' + sy(v).toFixed(1) + '" style="stroke:var(--muted)" stroke-opacity=".28" stroke-width="1" stroke-dasharray="3 3"/>' +
+          '<text x="41" y="' + (sy(v) + 3.5).toFixed(1) + '" font-size="10" text-anchor="end" style="fill:var(--muted)">' + tickText(v) + '</text>';
+      }).join('') +
       '<path d="' + line + '" fill="none" style="stroke:var(--tab-on)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
       series.map(function(v, i) { return '<circle cx="' + sx(i).toFixed(1) + '" cy="' + sy(v).toFixed(1) + '" r="2.6" style="fill:var(--tab-on)"/>'; }).join('') +
       labels +
-      '<line id="nwVl" y1="16" y2="70" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1" visibility="hidden"/>' +
+      '<line id="nwVl" y1="18" y2="90" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1" visibility="hidden"/>' +
       '<circle id="nwDt" r="5" style="fill:var(--tab-on)" stroke="#fff" stroke-width="2" visibility="hidden"/>' +
-      '<text id="nwTip" y="11" font-size="11" font-weight="600" style="fill:var(--navy)"></text></svg>';
+      '<text id="nwTip" y="12" font-size="11" font-weight="600" style="fill:var(--navy)"></text></svg>';
   }
   // 口座と積立の残高
   // key と why(説明の箱)を渡すと、行を押したときに、その残高の出し方が下に開く
@@ -4415,16 +4430,14 @@ function renderDashboard() {
   if (nwc) {
     var nwShow = function(e) {
       var r = nwc.getBoundingClientRect(), n = series.length;
-      var i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * 390 - 20) / (350 / (n - 1)))));
-      var cx = 20 + i * 350 / (n - 1), sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series);
-      if (sMax === sMin) sMax += 1;
-      var cy = 62 - (series[i] - sMin) / (sMax - sMin) * 38;
+      var i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * 390 - 50) / (322 / (n - 1)))));
+      var cx = sx(i), cy = sy(series[i]);
       var dt = document.getElementById('nwDt'), vl = document.getElementById('nwVl'), tip = document.getElementById('nwTip');
       dt.setAttribute('cx', cx); dt.setAttribute('cy', cy); dt.setAttribute('visibility', 'visible');
       vl.setAttribute('x1', cx); vl.setAttribute('x2', cx); vl.setAttribute('visibility', 'visible');
       tip.textContent = (+months[i].slice(5, 7)) + '月 ' + (series[i] < 0 ? '-' : '') + fmtYen(Math.abs(series[i]));
-      tip.setAttribute('text-anchor', cx > 290 ? 'end' : cx < 100 ? 'start' : 'middle');
-      tip.setAttribute('x', cx > 290 ? Math.min(cx + 30, 376) : cx < 100 ? Math.max(cx - 30, 14) : cx);
+      tip.setAttribute('text-anchor', cx > 290 ? 'end' : cx < 110 ? 'start' : 'middle');
+      tip.setAttribute('x', cx > 290 ? Math.min(cx + 30, 378) : cx < 110 ? Math.max(cx - 30, 46) : cx);
     };
     nwc.addEventListener('pointerdown', nwShow);
     nwc.addEventListener('pointermove', function(e) { if (e.pointerType === 'mouse' && !e.buttons) return; nwShow(e); });
@@ -4487,8 +4500,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-9';
+var APP_VERSION = '2026-12-05-10';
 var CHANGELOG = [
+  { version: '2026-12-05-10', title: '純資産のグラフに、金額の目盛り', items: [
+    '資産の一番上のグラフの左に、金額の目盛りを入れました。押さなくても、だいたいの額が分かります'
+  ] },
   { version: '2026-12-05-9', title: '純資産のグラフに、月の名前と額', items: [
     '資産の一番上のグラフに、月の名前を入れました。グラフを押す(なぞる)と、その月の額が出ます',
     '精算の案内を「精算終了後に出ます」と短くしました',
