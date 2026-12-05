@@ -292,6 +292,7 @@
   button.btn:disabled { opacity: 0.5; }
   button.btn.ghost { background: var(--gray-soft); color: var(--navy); box-shadow: none; margin-top: 8px; }
   button.btn.danger { background: var(--bad-soft); color: var(--bad); box-shadow: none; margin-top: 8px; }
+  #deleteBtn { margin-top: 30px; } /* 「更新」と押し間違えないように離す */
   .msg { font-size: 13px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; display: none; }
   .msg.ok { display: block; background: var(--good-soft); color: var(--good); }
   .msg.err { display: block; background: var(--bad-soft); color: var(--bad); }
@@ -412,6 +413,9 @@
   .why p { margin: 6px 0 0; color: var(--muted); }
   .why p:first-child { margin-top: 0; }
   .list > .why { margin: 0 0 8px; }
+  /* 言葉の説明: 点線の下線の付いた言葉を押すと、小さな吹き出しが出る(画面に文字を増やさない) */
+  .term { text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
+  #tip { position: fixed; z-index: 90; max-width: min(300px, calc(100vw - 24px)); padding: 10px 13px; border-radius: 14px; background: #1F2540; color: #fff; font-size: 12.5px; line-height: 1.6; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
   .pl-cut { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
   .pl-cut b { font-variant-numeric: tabular-nums; }
   .card.pl-over { background: color-mix(in srgb, var(--bad) 10%, var(--white)); }
@@ -2198,7 +2202,7 @@ function renderHome() {
       subs.push('<span' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(wRem, '今週の') + ' <b class="num">' + remAmt(wRem) + '</b></span>');
     }
     var subRice = ricePool(c, log, SELECTED_MONTH);
-    if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(subRice.remaining, 'お米の') + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
+    if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + term('rice', remLabel(subRice.remaining, 'お米の')) + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
     if (HOME_OPEN[c.name]) subs = [];
     if (subs.length) html = html.replace('class="brow child"', 'class="brow child has-sub"') + '<div class="bsub" data-cat="' + escapeHtml(c.name) + '">' + subs.join('') + '</div>';
     html = '<div class="bhead">' + fill + html + '</div>';
@@ -2218,7 +2222,7 @@ function renderHome() {
     if (c.weeklyBudget > 0) d += '<div class="box week-card" data-category="' + escapeHtml(c.name) + '">' + weekCardHtml(c, log) + '</div>';
     var crp = ricePool(c, log, SELECTED_MONTH);
     if (crp) {
-      d += '<div class="box rice num"><span>お米の' + remLabel(crp.remaining) + ' <b style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></span>' +
+      d += '<div class="box rice num"><span>' + term('rice', 'お米の' + remLabel(crp.remaining)) + ' <b style="color:' + (crp.remaining < 0 ? 'var(--bad)' : 'var(--good)') + ';">' + remAmt(crp.remaining) + '</b></span>' +
         '<small>繰越 ' + fmtYen(crp.remaining + crp.spentMonth - c.riceBudget) + ' + 今月 ' + fmtYen(c.riceBudget) + ' − 使用 ' + fmtYen(crp.spentMonth) + '</small></div>';
     }
     var payItems = [], payNames = c.members || [c.name];
@@ -2274,14 +2278,13 @@ function renderHome() {
     if (hc.pcum) diffChip('前の月より', hc.total - hc.pcum[hc.days]);
     insChip('1日の平均', fmtYen(Math.round(totalUsed / hc.days)));
   }
-  var homeNotes = ['予算のあるカテゴリだけを合わせた額です。予算のないカテゴリの支払いは、下に別に出ます。',
-    statementUntil ? '使用 = カード明細の分(' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで。PCアプリで取り込んだもの)+ それより後のカード払いと現金払い(アプリで入力したもの)。'
-      : '使用 = アプリで入力した支払いの合計。'];
-  if (paceHtml) homeNotes.push('1日あたり = 残り ÷ 月末までの日数(今日を入れて ' + (hc.days - dayNow + 1) + '日)。');
+  var homeNotes = ['予算のあるカテゴリだけの合計です。',
+    statementUntil ? '使用 = カード明細(' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + ' まで)+ それより後の入力分。'
+      : '使用 = 入力した支払いの合計。'];
+  if (paceHtml) homeNotes.push('1日あたり = 残り ÷ 月末までの ' + (hc.days - dayNow + 1) + '日。');
   if (hc && isCurrentMonth) {
-    homeNotes.push('今日使った額 = 今日の日付で入力した支払いの全部(予算のないカテゴリも入ります)。');
-    if (budgetCats.some(function(c) { return c.weeklyBudget > 0; })) homeNotes.push('今週の残り・超過 = 1週間の予算 − 今週(月曜〜日曜)に使った額。');
-    if (hc.pcum) homeNotes.push('先月の同じ日より = 今月の今日までの使用 − 先月の同じ日までの使用。');
+    if (budgetCats.some(function(c) { return c.weeklyBudget > 0; })) homeNotes.push('今週の残り = 1週間の予算 − 今週(月〜日)の使用。');
+    if (hc.pcum) homeNotes.push('先月の同じ日より = 先月の同じ日までの使用との差。');
   }
   var homeWhy = budgetCats.length ? whyBox('home', [['予算', fmtYen(totalBudget)], ['− 使用', fmtYen(totalUsed)], [remaining < 0 ? '= 超過' : '= 残り', fmtYen(Math.abs(remaining)), 'sum']], homeNotes) : '';
   document.getElementById('app').innerHTML =
@@ -2291,7 +2294,7 @@ function renderHome() {
         '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
       (budgetCats.length
         ? '<div class="hcard home"><div class="htop"><div><div class="cap">' + remLabel(remaining) + whyI('home') + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + '</div>' + paceHtml + '</div>' +
-          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span>' + (statementUntil ? '<span class="stm">カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + 'まで</span>' : '') + '<span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div>' + homeWhy + '</div>'
+          hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span>' + (statementUntil ? '<span class="stm">' + term('stm', 'カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + 'まで') + '</span>' : '') + '<span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div>' + homeWhy + '</div>'
         : '<div class="hcard"><div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0)) + '</div>') +
     '</div>' +
     (ins.length ? '<div class="ins">' + ins.join('') + '</div>' : '') +
@@ -3335,6 +3338,33 @@ document.addEventListener('click', function(e) {
   document.querySelectorAll('.why-i').forEach(function(i) { if (i.dataset.why === key) i.classList.toggle('on', !!WHY_OPEN[key]); });
 }, true);
 
+/* ---------- 言葉の説明 ----------
+   term(key, 中の字) で包んだ言葉を押すと、TERMS[key] を吹き出しで出す。ほかの場所を押すか、画面を動かすと消える */
+var TERMS = {
+  stm: 'この日までは、カード明細の額で数えています。それより後は、アプリで入力した分です。',
+  rice: 'お米代は、スーパーの予算とは別の枠です。毎月足され、余りは次の月に繰り越します。',
+  seisan: '月末に PCアプリで行う手続きです。立て替えた分などを計算して、2人のやり取りの額を決めます。',
+  fund: '旅行や車検など、積立のお金で払う支払いです。',
+  matome: '水道代のように、数か月分をまとめて払うものです。'
+};
+function term(key, html) { return '<span class="term" data-term="' + key + '">' + html + '</span>'; }
+function hideTip() { var t = document.getElementById('tip'); if (t) t.remove(); }
+document.addEventListener('click', function(e) {
+  var b = e.target.closest && e.target.closest('[data-term]');
+  var open = document.getElementById('tip'), same = open && b && open.dataset.key === b.dataset.term;
+  hideTip();
+  if (!b || !TERMS[b.dataset.term]) return;
+  e.preventDefault(); e.stopPropagation();
+  if (same) return;
+  var t = document.createElement('div');
+  t.id = 'tip'; t.dataset.key = b.dataset.term; t.setAttribute('role', 'tooltip'); t.textContent = TERMS[b.dataset.term];
+  document.body.appendChild(t);
+  var r = b.getBoundingClientRect(), w = t.offsetWidth, h = t.offsetHeight;
+  t.style.left = Math.max(12, Math.min(window.innerWidth - w - 12, r.left + r.width / 2 - w / 2)) + 'px';
+  t.style.top = (r.bottom + 8 + h > window.innerHeight - 12 ? r.top - h - 8 : r.bottom + 8) + 'px';
+}, true);
+window.addEventListener('scroll', hideTip, true);
+
 function switchView(view) {
   VIEW = view;
   ENTER = true;
@@ -3861,8 +3891,8 @@ function debtCardHtml(a) {
   });
   g += '<div class="pl-note">まとめて返した分は、PCアプリで記録すると残りが減ります。</div>';
   g += whyBox('debt', [['全部で', fmtYen(p.goal)], ['− 返した額', fmtYen(paid)], ['= あと', fmtYen(p.left), 'sum']],
-    ['返した額 = PCアプリに入れた基準日までの額 + その後、毎月の返済日が来るたびに毎月の返済額 + まとめて返した分。口座の明細から数えているのではなく、予定どおり返したものとして出しています。',
-     '返し終わる見込み = 残りを、毎月の返済額で順に返していったときの月。']);
+    ['返した額は、予定どおり返したものとして出しています(明細は見ていません)。',
+     '見込み = 残りを、毎月の返済額で返し終わる月。']);
   return '<div class="card">' + g + '</div>';
 }
 // 先月の結果との比較。月の途中は「目標」として出すだけで、良い・悪いは言わない(カード明細が数日遅れて入り、月初はいつも良く見えるため)。
@@ -3940,7 +3970,7 @@ function pledgeCardsHtml(a, month, t) {
     if (skipped) h += '<div class="pl-note">2人が「仕方なかった月」と承認したので、精算で戻す分はありません。</div>';
     else {
       h += '<div class="pl-note">' + (trial ? 'このしくみを当てはめると、超えた額を2人で半分ずつ、精算で家計に戻すことになります。'
-        : (ongoing ? 'このまま月が終わると、' : '') + '超えた額を2人で半分ずつ、' + plMonthName(month) + '分の「現金の精算」で家計に' + (ongoing ? '戻します' : '戻しました') + '(お小遣いの振込額はそのまま)。') + '</div>';
+        : (ongoing ? 'このまま月が終わると、' : '') + '超えた額を2人で半分ずつ、' + plMonthName(month) + '分の' + term('seisan', '「現金の精算」') + 'で家計に' + (ongoing ? '戻します' : '戻しました') + '(お小遣いの振込額はそのまま)。') + '</div>';
       people.forEach(function(x) {
         var cut = Math.min(each, x.amount), st = (a.settledCashGroups || {})[month + '|' + x.name];
         if (!ongoing && !trial && st) cut = st.cut || 0; // 精算したときの額
@@ -3958,14 +3988,14 @@ function pledgeCardsHtml(a, month, t) {
         d0, ongoing || !rec.moved ? '早まります' : '早まりました', false);
     }
     h += cmp.box + cmp.line;
-    if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額を2人で半分ずつ、月末の精算で家計に戻します。</div>';
+    if (ongoing) h += '<div class="pl-note">予算を超えると、超えた額を2人で半分ずつ、' + term('seisan', '月末の精算') + 'で家計に戻します。</div>';
   }
   if (trial && closed) h += '<div class="pl-note" style="color:var(--warn);">お試しの表示です。このしくみは ' + plMonthName(start) + '分から始まるので、この月の分は精算に入りません。</div>';
   var plLines = [['予算', fmtYen(p.budget)], ['− 使用', fmtYen(p.used)], [p.rem < 0 ? '= 超過' : (ongoing ? '= 残り' : '= 余り'), fmtYen(Math.abs(p.rem)), 'sum']];
-  if (ongoing) h += whyBox('pl', plLines, ['ホームの「残り」と同じ額です。予算のあるカテゴリだけを数えています。',
-    'ホームに出ない電気代などの固定費は、予算どおり払うものとしています。月末の精算が終わると、固定費も含めた予算 ' + fmtYen(full.budget) + ' の最終結果を、ここで確認できます。']);
-  else if (closed) h += whyBox('pl', plLines, ['毎月の生活費の予算と、その使用を比べています。お小遣い・積立から払う分・まとめ払い・お米枠は入れていません。']
-    .concat(p.rem < 0 && people.length ? ['1人が戻す額 = 超過 ' + fmtYen(-p.rem) + ' ÷ ' + people.length + '人(1円未満は切り上げ)。'] : []));
+  if (ongoing) h += whyBox('pl', plLines, ['ホームの「残り」と同じ額です。',
+    '電気代などの固定費を含めた最終結果は、月末の精算のあとに出ます。']);
+  else if (closed) h += whyBox('pl', plLines, ['お小遣い・積立から払う分・まとめ払い・お米枠は入れていません。']
+    .concat(p.rem < 0 && people.length ? ['1人が戻す額 = 超過 ÷ ' + people.length + '人。'] : []));
   var html = '<div class="card' + (p.rem < 0 && (ongoing || closed) ? ' pl-over' : '') + '">' + h + '</div>';
 
   if (info) {
@@ -3981,9 +4011,8 @@ function pledgeCardsHtml(a, month, t) {
     Object.keys(a.pledgeMonths || {}).forEach(function(m) { var r = a.pledgeMonths[m]; if (r.moved && r.movedAmount > 0) { movedSum += r.movedAmount; movedN++; } });
     if (movedSum > 0 && info.pace > 0) g += plGainBox('予算の余りから これまでに移した ' + fmtYen(movedSum) + '(' + movedN + 'か月分)で、目標の達成が', plDays(movedSum, info.pace), '早まりました', true);
     g += whyBox('goal', [['目標', fmtYen(info.goal)], ['− 今の残高', fmtYen(info.bal)], ['= あと', fmtYen(info.left), 'sum']],
-      ['今の残高 = 積立「生活防衛資金」の今月の残高(下の「口座と積立の残高」と同じ出し方)。',
-       '達成の見込み = 今の残高に、毎月の積立 ' + fmtYen(info.per) + (info.bonus > 0 ? ' と、賞与の月(' + info.bonusMonths.join('月・') + '月)の ' + fmtYen(info.bonus) : '') + ' を足していき、目標に届く月。',
-       '「達成が○日早まる」 = 移す額 ÷ 1か月に貯まる額(' + fmtYen(Math.round(info.pace)) + ')× 30.4日。']);
+      ['見込み = 毎月の積立' + (info.bonus > 0 ? 'と賞与の分' : '') + 'を足していき、目標に届く月。',
+       '「○日早まる」 = 移す額 ÷ 1か月に貯まる額(' + fmtYen(Math.round(info.pace)) + ')× 30.4日。']);
     html += '<div class="card">' + g + '</div>';
   }
   return html;
@@ -4089,7 +4118,7 @@ function renderDashboard() {
 
   var budgetHtml = headHtml;
   var budgetCardsHtml = (lifeHtml ? '<div class="dash-sect">生活費の内訳</div>' + lifeHtml : '') +
-    (otherHtml ? '<div class="dash-sect">生活費に含めないもの<small>積立から払う・まとめ払い・予算なし</small></div>' + otherHtml : '');
+    (otherHtml ? '<div class="dash-sect">生活費に含めないもの<small>' + term('fund', '積立から払う') + '・' + term('matome', 'まとめ払い') + '・予算なし</small></div>' + otherHtml : '');
 
   var incomeCats = Object.keys(t.incomeTotals).sort(function(x, y) { return t.incomeTotals[y] - t.incomeTotals[x]; });
   var incomeHtml = incomeCats.length === 0 ? '<div class="empty-note">この月の入金はありません</div>' :
@@ -4139,27 +4168,27 @@ function renderDashboard() {
       var sn = a.monthlySnapshots[ms[i]];
       if ((sn.accountBalances || {})[acc.id] !== undefined) { src = ms[i]; when = (sn.accountBalanceDates || {})[acc.id] || ''; break; }
     }
-    var notes = [!src ? 'PCアプリに、この口座の残高がまだ入っていません。'
-      : 'PCアプリで取り込んだ明細の、' + (when ? mdText(when) + ' 時点' : plMonthName(src) + 'の終わり') + 'の残高です。' + (src < month ? 'この月の残高はまだ入っていないので、' + plMonthName(src) + 'の残高を出しています。' : '')];
-    if ((a.purposeAccounts || []).some(function(pa) { return pa.parentAccountId === acc.id && !pa.wholeAccount; })) notes.push('この口座の中で目的別に分けている積立(下の行)の分は、この残高に入っていません。');
+    var notes = [!src ? 'PCアプリに、残高がまだ入っていません。'
+      : (when ? mdText(when) + ' 時点' : plMonthName(src) + 'の終わり') + 'の残高です(PCアプリで取り込んだ明細)。' + (src < month ? 'この月の分は、まだ入っていません。' : '')];
+    if ((a.purposeAccounts || []).some(function(pa) { return pa.parentAccountId === acc.id && !pa.wholeAccount; })) notes.push('下の積立の分は、入っていません。');
     return whyBox('acc:' + acc.id, null, notes);
   }
   // 積立(目的別口座): 基準日の残高に、その後の出し入れを足し引きする
   function purposeWhy(pa, bal) {
-    if (pa.wholeAccount) return whyBox('pa:' + pa.id, null, ['口座をまるごと積立に使っているので、その口座の残高そのものです。']);
+    if (pa.wholeAccount) return whyBox('pa:' + pa.id, null, ['口座の残高そのものです。']);
     var end = month + '-31', dep = 0, wd = 0, mv = 0;
-    if (end < pa.baseDate) return whyBox('pa:' + pa.id, null, ['PCアプリに入れた ' + mdText(pa.baseDate) + ' の残高 ' + fmtYen(pa.baseBalance) + ' から、その日までの出し入れを戻して、この月の終わりの額を出しています。']);
+    if (end < pa.baseDate) return whyBox('pa:' + pa.id, null, [mdText(pa.baseDate) + ' の残高 ' + fmtYen(pa.baseBalance) + ' から、さかのぼって出しています。']);
     purposeFlows(a, pa).forEach(function(f) {
       if (!(f.date > pa.baseDate && f.date <= end)) return;
       if (f.kind === 'move') mv += f.amount; else if (f.amount > 0) dep += f.amount; else wd -= f.amount;
     });
     var lines = [[pa.baseDate.slice(0, 4) + '/' + mdText(pa.baseDate) + ' の残高', fmtYen(pa.baseBalance)]];
-    if (dep) lines.push(['+ その後に積み立てた額', fmtYen(dep)]);
-    if (wd) lines.push(['− その後に取り崩した額', fmtYen(wd)]);
-    if (mv) lines.push([(mv > 0 ? '+' : '−') + ' ほかの積立との移動・利息', fmtYen(Math.abs(mv))]);
+    if (dep) lines.push(['+ 積み立てた額', fmtYen(dep)]);
+    if (wd) lines.push(['− 取り崩した額', fmtYen(wd)]);
+    if (mv) lines.push([(mv > 0 ? '+' : '−') + ' 移動・利息', fmtYen(Math.abs(mv))]);
     lines.push([thisMonth ? '= 今の残高' : '= ' + plMonthName(month) + 'の終わりの残高', fmtYen(bal), 'sum']);
-    return whyBox('pa:' + pa.id, lines, ['代表口座の中で、目的ごとに分けて貯めているお金です。出し入れは、PCアプリで取り込んだ口座の明細から数えています。']
-      .concat(pa.monthlyTransfer ? ['「+' + fmtYen(pa.monthlyTransfer) + ' / 月」は、毎月この積立に入れる額です。'] : []));
+    return whyBox('pa:' + pa.id, lines, ['口座の中で、目的ごとに分けているお金です。']
+      .concat(pa.monthlyTransfer ? ['「+' + fmtYen(pa.monthlyTransfer) + ' / 月」= 毎月入れる額。'] : []));
   }
   function purposeIcon(name) {
     if (name.indexOf('防衛') !== -1) return ['shield', '#34D399'];
@@ -4186,16 +4215,15 @@ function renderDashboard() {
   });
   (a.accounts || []).forEach(function(acc) {
     if (acc.type === 'card' && closed) accHtml += accRow('card', '#FB923C', acc.name, 'この月の利用額', -cardCycleTotal(a, acc.id, month), 'acc:' + acc.id,
-      whyBox('acc:' + acc.id, null, ['PCアプリで取り込んだ、この月のカード明細の合計です。あとで口座から引き落とされるお金なので、マイナスで出し、純資産から引いています。']));
+      whyBox('acc:' + acc.id, null, ['この月のカード明細の合計です。あとで引き落とされるので、マイナスにしています。']));
   });
   var nwLines = [['銀行口座の残高', fmtYen(nw.bank)]];
   if (nw.purpose) nwLines.push(['+ 積立の残高', fmtYen(nw.purpose)]);
   if (nw.investments) nwLines.push(['+ 投資の口座', fmtYen(nw.investments)]);
-  if (nw.liabilities) nwLines.push(['− カードの利用額(この月の明細)', fmtYen(nw.liabilities)]);
+  if (nw.liabilities) nwLines.push(['− カードの利用額', fmtYen(nw.liabilities)]);
   nwLines.push(['= 純資産', (nw.total < 0 ? '-' : '') + fmtYen(Math.abs(nw.total)), 'sum']);
-  var nwWhy = whyBox('nw', nwLines, ['今持っているお金から、これから引き落とされるカードの分を引いた額です。それぞれの残高は、下の「口座と積立の残高」に出ています。',
-    '残高は、PCアプリで銀行やカードの明細を取り込んだ時点のものです(最後の保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + ')。'
-  ].concat(delta !== null && closed ? ['「' + signedYen(delta) + '」は、前の月(' + plMonthName(prev) + ')の純資産との差です。'] : []));
+  var nwWhy = whyBox('nw', nwLines, ['PCアプリで明細を取り込んだ時点の額です(最後の保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + ')。'
+  ].concat(delta !== null && closed ? ['「' + signedYen(delta) + '」= 前の月との差。'] : []));
   function tile2(iconName, color, label, value) {
     return '<div class="tile2"><div class="h">' + tintIcon(iconName, color, 16, 'qi') + label + '</div><div class="v num">' + value + '</div></div>';
   }
@@ -4209,13 +4237,13 @@ function renderDashboard() {
     '</div>' +
     // 確定するまで、その月の収入・支出・増減は出さない(PCに取り込んだ分しか入らず、ホームと違う額が並んで迷うため)
     (closed ? '<div class="tiles">' + tile2('down', '#34D399', '収入' + whyI('inc'), fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体' + whyI('spend'), fmtYen(t.totalSpend)) + '</div>' +
-      '<div class="pad">' + whyBox('inc', null, ['この月に口座へ入ったお金の合計です。口座どうしの振替と、PCアプリで集計から外したものは入れていません。内訳は、下の「収入」に出ます。']) +
+      '<div class="pad">' + whyBox('inc', null, ['この月に口座へ入ったお金の合計です(口座どうしの振替は除く)。']) +
       whyBox('spend', [['生活費', fmtYen(t.budgetSpend)], ['+ 積立から払った分', fmtYen(t.fundTotal)], ['+ お米・まとめ払い', fmtYen(t.otherSpend)], ['= 支出全体', fmtYen(t.totalSpend), 'sum']],
-        ['この月に実際に払った額です。生活費 = 毎月の予算と比べる支払い(お小遣いを含む)。', '個人の買い物と、口座どうしの振替は入れていません。']) + '</div>' : '') +
+        ['生活費 = 予算と比べる支払い(お小遣いを含む)。', '個人の買い物と振替は入れていません。']) + '</div>' : '') +
     pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="section-label"><span>口座と積立の残高' + whyI('accts') + '</span></div><div class="list" style="margin-top:0;">' +
-      whyBox('accts', null, [(thisMonth ? '今' : plMonthName(month) + 'の終わりの時点で') + '、それぞれの口座と積立にあるお金です。PCアプリで取り込んだ銀行の明細から出しています。', '行を押すと、その残高の出し方が出ます。']) + accHtml + '</div>' : '') +
-    '<div class="card"><h2>純資産の推移' + whyI('trend') + '</h2>' + whyBox('trend', null, ['月ごとの純資産(その月の終わりの額)を、線でつないだものです。出し方は、一番上の「純資産」と同じです。']) + netWorthChartSvg(a, months) + '</div>' +
+      whyBox('accts', null, [(thisMonth ? '今' : plMonthName(month) + 'の終わり') + 'の残高です。行を押すと、出し方が出ます。']) + accHtml + '</div>' : '') +
+    '<div class="card"><h2>純資産の推移' + whyI('trend') + '</h2>' + whyBox('trend', null, ['月ごとの純資産(月の終わりの額)です。']) + netWorthChartSvg(a, months) + '</div>' +
     // 結果が確定するまで、内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。確定した月は、振り返りとしてここに出す
     (!closed
       ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
@@ -4225,9 +4253,9 @@ function renderDashboard() {
     // 確定した月: 合計は上の「予算の結果」だけにする(ここに「生活費 超過」を並べると、お小遣いを含む別の数え方で額が食い違う)。残すのはカテゴリごとの内訳
     (closed && budgetCardsHtml ? '<div class="section-label"><span>' + plMonthName(month) + 'のカテゴリごとの内訳' + (IS_PERSONAL ? '' : '(お小遣いは、上の「予算の結果」に入りません)') + '</span></div><div class="list blist" style="margin-top:0;">' + budgetCardsHtml + '</div>' : '') +
     (closed ? '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' : '') +
-    (closed && (a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')' + whyI('flow') + '</h2>' + whyBox('flow', null, ['金額 = その月の終わりの残高。( )の中 = 前の月の終わりとの差。',
-      '積立 = 代表口座からその積立に入れた額。取り崩し = 積立から代表口座に戻した額。', 'それ以外の入出金 = 給料や引落としなど、積立の出し入れ以外を合わせた額。']) + purposeDashHtml(a, month) + '</div>' : '') +
-    '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')' + whyI('due') + '</h2>' + whyBox('due', null, ['PCアプリで取り込んだカード明細のうち、引落とし日がこの月のものの合計です。', '利用月 = 買い物をした月。まだ取り込んでいない明細の分は入っていません。']) + cardHtml + '</div>' +
+    (closed && (a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')' + whyI('flow') + '</h2>' + whyBox('flow', null, ['金額 = 月の終わりの残高。( )= 前の月との差。',
+      '積立 = 口座から積立へ。取り崩し = 積立から口座へ。', 'それ以外の入出金 = 給料や引落としなど。']) + purposeDashHtml(a, month) + '</div>' : '') +
+    '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')' + whyI('due') + '</h2>' + whyBox('due', null, ['引落とし日がこの月の、カード明細の合計です。', '利用月 = 買い物をした月。']) + cardHtml + '</div>' +
     '<div class="section-label"><span>PCアプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(取込・分類はPCで行います)</span></div>';
 
   var goHome = document.getElementById('goHome');
@@ -4290,8 +4318,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-3';
+var APP_VERSION = '2026-12-05-4';
 var CHANGELOG = [
+  { version: '2026-12-05-4', title: '説明を短くしました。言葉の説明も出せます', items: [
+    '「i」の印を押すと出る説明を、短くしました',
+    '点線の下線が付いた言葉(「カード明細 ○日まで」「お米の残り」「精算」など)を押すと、その言葉の説明が小さく出ます。ほかの場所を押すと消えます',
+    '記録を直す画面: 「削除」を「更新」から離しました'
+  ] },
   { version: '2026-12-05-3', title: '数字の出し方が、その場で見られます', items: [
     '数字の名前の横に、小さな「i」の印を付けました。押すと、その数字の出し方(式と説明)がすぐ下に開きます。もう一度押すと閉じます',
     '資産の画面: 純資産、口座と積立の残高(行を押すと1つずつ)、予算の結果、生活防衛資金の目標、借金の返済、収入、支出全体、銀行口座の増減、カードの引落とし予定',
