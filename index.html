@@ -335,6 +335,9 @@
   #toastUndo { flex: none; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 700; background: rgba(255,255,255,.22); color: inherit; }
   /* 履歴でまとめて消す: 右上の丸いボタンで入り、行の左に小さな丸、下に細い帯 */
   .round-btn.on { background: var(--tab-on); border-color: var(--tab-on); color: #fff; }
+  .round-btn.txt { width: auto; padding: 0 11px; border-radius: 999px; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+  .round-btn .cnt { position: absolute; top: -4px; right: -4px; min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px; background: #FBBF24; color: #1b1b1b; font-size: 10.5px; font-weight: 700; display: grid; place-items: center; }
+  .meta .mcap { grid-column: 1 / -1; margin: 6px 4px -1px; font-size: 11.5px; color: var(--muted); }
   .lrow.sel { grid-template-columns: 20px 40px 1fr auto; }
   .lrow .pickc { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--muted); opacity: .55; display: grid; place-items: center; }
   .lrow .pickc svg { opacity: 0; }
@@ -1879,6 +1882,7 @@ var ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600M20 4v5h-5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21"/>',
   pick: '<circle cx="12" cy="12" r="8.5"/><path d="M8.300 12.300l2.600 2.600 4.800-5.200"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
   moon: '<path d="M19 14.5A8 8 0 0 1 9.5 5a7 7 0 1 0 9.5 9.5z"/>',
@@ -2222,7 +2226,7 @@ function renderHome() {
     var subs = [];
     if (c.weeklyBudget > 0 && isCurrentMonth) {
       var wRem = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
-      subs.push('<span' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + remLabel(wRem, '今週の') + ' <b class="num">' + remAmt(wRem) + '</b></span>');
+      subs.push('<span' + (wRem < 0 ? ' style="color:var(--bad)"' : '') + '>' + term('week', remLabel(wRem, '今週の')) + ' <b class="num">' + remAmt(wRem) + '</b></span>');
     }
     var subRice = ricePool(c, log, SELECTED_MONTH);
     if (subRice) subs.push('<span' + (subRice.remaining < 0 ? ' style="color:var(--bad)"' : '') + '>' + term('rice', remLabel(subRice.remaining, 'お米の')) + ' <b class="num">' + remAmt(subRice.remaining) + '</b></span>');
@@ -2265,7 +2269,7 @@ function renderHome() {
       var openList = HOME_OPEN[n] ? payListHtml(log.filter(function(e) { return e.category === n && e.date && e.date.slice(0, 7) === SELECTED_MONTH; })
         .map(function(e) { return { date: e.date, amount: budgetAmount(e), rice: Number(e.riceAmount) || 0, category: n, entry: e }; }), [], false) : '';
       return '<div class="lrow tap' + (openList ? ' open' : '') + '" data-other="' + escapeHtml(n) + '">' + catIcon(n, 18) + '<div><div class="t1">' + escapeHtml(n) + '<i class="cv' + (openList ? ' up' : '') + '"></i></div>' +
-        (fund ? '<div class="t2"><span class="tag">' + icon('swap', 11, 2.2) + escapeHtml(fund) + '</span></div>' : '') + '</div><div class="am num">' + fmtYen(usage[n]) + '</div></div>' + openList;
+        (fund ? '<div class="t2"><span class="tag">' + escapeHtml(fund) + 'から払う</span></div>' : '') + '</div><div class="am num">' + fmtYen(usage[n]) + '</div></div>' + openList;
     }).join('');
 
   // 見出しのグラフ: この月の使用額の積み上がり(予算のあるカテゴリの合計)。点線は予算どおりのペース
@@ -2287,14 +2291,14 @@ function renderHome() {
   // ひとことの札
   var ins = [];
   function insChip(t, v, color) { ins.push('<div><div class="t">' + t + '</div><div class="v num"' + (color ? ' style="color:var(--' + color + ')"' : '') + '>' + v + '</div></div>'); }
-  function diffChip(t, diff) { insChip(t, (diff > 0 ? '+' : (diff < 0 ? '−' : '±')) + fmtYen(Math.abs(diff)), diff > 0 ? 'warn' : (diff < 0 ? 'good' : '')); }
+  function diffChip(t, diff) { insChip(t, diff ? fmtYen(Math.abs(diff)) + '<small>' + (diff > 0 ? ' 多い' : ' 少ない') + '</small>' : '同じ', diff > 0 ? 'warn' : (diff < 0 ? 'good' : '')); }
   if (hc && isCurrentMonth) {
     // 予算と比べる額(byDay)ではなく、今日の日付の記録の全部(予算のないカテゴリ・積立から払う分・お米代も入れる)
     insChip('今日使った額', fmtYen(log.reduce(function(sum, e) { return sum + (e.date === nowDay ? Number(e.amount) || 0 : 0); }, 0)));
     budgetCats.forEach(function(c) {
       if (!(c.weeklyBudget > 0)) return;
       var w = c.weeklyBudget - weeklyStatus(c, log, mondayOf(new Date())).spent;
-      insChip(escapeHtml(c.name) + ' ' + remLabel(w, '今週の'), remAmt(w), w < 0 ? 'bad' : '');
+      insChip(term('week', escapeHtml(c.name) + ' ' + remLabel(w, '今週の')), remAmt(w), w < 0 ? 'bad' : '');
     });
     if (hc.pcum) diffChip('先月の同じ日より', hc.total - hc.pcum[Math.min(dayNow, hc.days)]);
   } else if (hc) {
@@ -2314,9 +2318,9 @@ function renderHome() {
     '<div class="hero">' +
       heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect',
         '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
-        '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('bell', 20) + (pending.length ? '<span class="dot"></span>' : '') + '</button>') +
+        '<button type="button" class="round-btn" id="bellBtn" aria-label="振替のお知らせ">' + icon('swap', 20) + (pending.length ? '<span class="cnt num">' + pending.length + '</span>' : '') + '</button>') +
       (budgetCats.length
-        ? '<div class="hcard home"><div class="htop"><div><div class="cap">' + remLabel(remaining) + whyI('home') + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + '</div>' + paceHtml + '</div>' +
+        ? '<div class="hcard home"><div class="htop"><div><div class="cap">' + remLabel(remaining, (+SELECTED_MONTH.slice(5, 7)) + '月の予算の') + whyI('home') + '</div>' + bigYen(Math.abs(remaining), remaining < 0 ? 'neg' : '') + '</div>' + paceHtml + '</div>' +
           hc.svg + '<div class="sub num"><span id="hcLbl">使用 ' + fmtYen(totalUsed) + '</span>' + (statementUntil ? '<span class="stm">' + term('stm', 'カード明細 ' + (+statementUntil.slice(5, 7)) + '/' + (+statementUntil.slice(8, 10)) + 'まで') + '</span>' : '') + '<span id="hcLbl2">予算 ' + fmtYen(totalBudget) + '</span></div>' + homeWhy + '</div>'
         : '<div class="hcard"><div class="cap">使用金額</div>' + bigYen(Object.keys(usage).reduce(function(s, k) { return s + usage[k]; }, 0)) + '</div>') +
     '</div>' +
@@ -2430,6 +2434,8 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
     '<path d="' + line + ' L' + px(last).toFixed(1) + ' ' + BASE + ' L' + px(0) + ' ' + BASE + ' Z" fill="url(#hcF)"/>' +
     '<path class="ln" pathLength="1" d="' + line + '" stroke="url(#hcL)" stroke-width="2.4" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' +
     (over ? '<path class="ln" id="hcOver" clip-path="url(#hcUp)" pathLength="1" d="' + line + '" style="stroke:var(--bad)" stroke-width="2.6" fill="none" stroke-linejoin="round" stroke-linecap="round"/>' : '') +
+    // 色の付いた線の名前(点のすぐ上)
+    '<text x="' + px(last).toFixed(1) + '" y="' + (py(cum[last]) - 9).toFixed(1) + '" text-anchor="' + (last > days * .9 ? 'end' : last < days * .1 ? 'start' : 'middle') + '" font-size="9" font-weight="600" style="fill:var(--tab-on)">' + (isCurrentMonth ? '今月' : mNum + '月') + '</text>' +
     '<line id="hcVl" y1="' + TOP + '" y2="' + BASE + '" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1"/>' +
     '<circle id="hcDt" r="5" style="fill:var(--mint)" stroke="#fff" stroke-width="2"/></svg></div>';
   function bind(restLabel, restLabel2) {
@@ -2548,7 +2554,7 @@ function renderHistory() {
   document.getElementById('app').innerHTML =
     '<div class="hero short">' +
       heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect', '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
-        (entries.length ? '<button type="button" class="round-btn' + (HIST_SELECT ? ' on' : '') + '" id="histSelect" aria-label="' + (HIST_SELECT ? '選択をやめる' : '選択して削除') + '">' + icon('pick', 20) + '</button>' : '')) +
+        (entries.length ? '<button type="button" class="round-btn txt' + (HIST_SELECT ? ' on' : '') + '" id="histSelect">' + (HIST_SELECT ? '完了' : '選択') + '</button>' : '')) +
       '<div class="hcard"><div class="cap">入力した記録' + (HIST_FILTER ? '(' + escapeHtml(HIST_FILTER) + ')' : '') + '</div>' +
       '<div class="big num"><span>' + entries.length + '</span><small>件</small></div></div>' +
     '</div>' +
@@ -2625,7 +2631,7 @@ function renderSettings() {
     '<div class="section-label"><span>画面の色</span></div>' +
     '<div class="sgrp">' + seg('theme', [['auto', 'phone', '自動'], ['light', 'sun', 'ホワイト'], ['dark', 'moon', 'ブラック']], theme) +
       '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
-    (mail ? '<div class="section-label"><span>「個人」の表示名</span></div><div class="sgrp"><button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '表示名</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button></div>' : '') +
+    (mail ? '<div class="section-label"><span>上の「個人」のボタンに出す名前</span></div><div class="sgrp"><button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '名前</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button></div>' : '') +
     (IS_PERSONAL ? catSettingsHtml() : '') +
     '<div class="section-label"><span>アプリ</span></div>' +
     '<div class="sgrp">' +
@@ -3193,6 +3199,7 @@ function openInput(editId) {
         '<div class="pick" data-pick="f_method">' + config.paymentMethods.map(function(m) {
           return '<button type="button" data-value="' + escapeHtml(m) + '">' + icon(String(m).indexOf('現金') !== -1 ? 'cash' : 'card', 16) + escapeHtml(m) + '</button>';
         }).join('') + '</div>' +
+        (onePayer ? '' : '<div class="mcap">支払った人</div>') +
         '<div class="pick wide" data-pick="f_payer"' + (onePayer ? ' style="display:none;"' : '') + '>' + config.payers.map(function(p) {
           return '<button type="button" data-value="' + escapeHtml(p) + '">' + icon('user', 16) + escapeHtml(p) + '</button>';
         }).join('') + '</div>' +
@@ -3468,6 +3475,7 @@ document.addEventListener('click', function(e) {
    term(key, 中の字) で包んだ言葉を押すと、TERMS[key] を吹き出しで出す。ほかの場所を押すか、画面を動かすと消える */
 var TERMS = {
   stm: 'この日までは、カード明細の額で数えています。それより後は、アプリで入力した分です。',
+  week: 'このカテゴリには、1週間(月〜日)ごとの予算もあります。月の残りとは別に、今週の分だけを数えています。',
   rice: 'お米代は、スーパーの予算とは別の枠です。毎月足され、余りは次の月に繰り越します。',
   seisan: '月末に PCアプリで行う手続きです。立て替えた分などを計算して、2人のやり取りの額を決めます。',
   fund: '旅行や車検など、積立のお金で払う支払いです。',
@@ -4027,7 +4035,7 @@ function debtCardHtml(a) {
 function plCompare(o) {
   var r = o.rem, p = o.prev, main = "", cap = "", line = "", good = false;
   if (o.ongoing) {
-    if (r < 0 || p === null) return { box: r >= 0 && o.prevWait ? '<div class="gain aim"><div class="g-cap">先月の結果は、精算が終わると出ます</div></div>' : "", line: "" };
+    if (r < 0 || p === null) return { box: r >= 0 && o.prevWait ? '<div class="gain aim"><div class="g-cap">先月の結果は、PCアプリで精算を済ませると出ます</div></div>' : "", line: "" };
     if (p > 0) {
       cap = "先月は " + fmtYen(p) + (o.moved ? " 残して" : " 余りました") + (o.days === null ? (o.moved ? "、生活防衛資金に移しました" : "") : o.moved ? "、目標の達成が" + o.dayText + "早まりました" : "。生活防衛資金に移すと、目標の達成が" + o.dayText + "早まります");
       main = r > p ? "今月は、これより多く残せるか" : "今月も、残した分だけ達成が早まります";
@@ -4087,7 +4095,7 @@ function pledgeCardsHtml(a, month, t) {
     dayText: prevDays === null ? '' : prevDays < 1 ? '1日弱' : prevDays >= 60 ? '約' + (prevDays / 30.4).toFixed(1) + 'か月' : '約' + prevDays + '日', prevName: plMonthName(prevM) });
   var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : closed ? '' : '(精算待ち)') + (ongoing || closed ? whyI('pl') : '') + '</h2>';
   if (!ongoing && !closed) {
-    h += '<div class="pl-lead">最終結果は、精算が終わると出ます</div>' +
+    h += '<div class="pl-lead">最終結果は、PCアプリで精算を済ませると出ます</div>' +
       '<div class="pl-note">PCアプリで明細を全部取り込み、精算を終えて結果を確定すると、ここで確認できます。それまでは数字が変わるため、出していません。</div>';
   } else if (p.rem < 0) {
     var over = -p.rem, each = Math.ceil(over / people.length);
@@ -4107,7 +4115,7 @@ function pledgeCardsHtml(a, month, t) {
     h += cmp.line;
   } else {
     var d0 = info ? plDays(p.rem, info.pace) : null;
-    h += '<div class="pl-lead good">' + (ongoing ? '予算まで あと ' : '予算が ') + fmtYen(p.rem) + (ongoing ? '' : ' 余りました') + '</div>';
+    h += '<div class="pl-lead good">' + (ongoing ? '予算の残り ' : '予算が ') + fmtYen(p.rem) + (ongoing ? '' : ' 余りました') + '</div>';
     // 月の途中の「残り」は、ほぼ全部これから使う分。早まる日数は、残り7日になってから出す
     if (d0 !== null && p.rem > 0 && (!ongoing || plNearEnd(a, month))) {
       h += plGainBox(ongoing ? 'このまま ' + fmtYen(p.rem) + ' 残して生活防衛資金に移せば、目標の達成が'
@@ -4370,7 +4378,6 @@ function renderDashboard() {
     pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="section-label"><span>口座と積立の残高' + whyI('accts') + '</span></div><div class="list" style="margin-top:0;">' +
       whyBox('accts', null, [(thisMonth ? '今' : plMonthName(month) + 'の終わり') + 'の残高です。行を押すと、出し方が出ます。']) + accHtml + '</div>' : '') +
-    '<div class="card"><h2>純資産の推移' + whyI('trend') + '</h2>' + whyBox('trend', null, ['月ごとの純資産(月の終わりの額)です。']) + netWorthChartSvg(a, months) + '</div>' +
     // 結果が確定するまで、内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。確定した月は、振り返りとしてここに出す
     (!closed
       ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
@@ -4445,8 +4452,16 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-7';
+var APP_VERSION = '2026-12-05-8';
 var CHANGELOG = [
+  { version: '2026-12-05-8', title: '初めてでも分かりやすいように、言葉を直しました', items: [
+    'ホーム: 上の札は「12月の予算の残り」。グラフの色の線に「今月」。「先月の同じ日より」は「¥○ 多い/少ない」。「今週の残り・超過」は、押すと説明が出ます',
+    'ホーム: 右上のベルを、振替のお知らせの印(件数つき)に変えました。予算のないカテゴリの札は「○○から払う」',
+    '入力: 名前の上に「支払った人」',
+    '履歴: 右上のボタンを「選択」の字に',
+    '資産: 月の途中の見出しを、ホームと同じ「予算の残り」に。下の「純資産の推移」をなくし、上のグラフだけに。精算の案内の言葉を直しました',
+    '設定: 「上の「個人」のボタンに出す名前」'
+  ] },
   { version: '2026-12-05-7', title: '履歴で、まとめて削除できます', items: [
     '履歴の右上の、丸にチェックのボタンを押すと、行を押して選べます。下の「削除」で、まとめて消します',
     '削除したあと、数秒だけ「元に戻す」が出ます(1件の削除でも出ます)',
