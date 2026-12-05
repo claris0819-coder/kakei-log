@@ -3247,7 +3247,7 @@ function bindLongPress(el, fn) {
   el.addEventListener('contextmenu', function(e) { e.preventDefault(); });
   el.addEventListener('click', function(e) {
     if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); return; }
-    showToast('長押しで直せます');
+    showToast('長押しで編集');
   });
 }
 function startEdit(id) { openInput(id); }
@@ -4344,8 +4344,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-5';
+var APP_VERSION = '2026-12-05-6';
 var CHANGELOG = [
+  { version: '2026-12-05-6', title: '履歴の案内の言葉を直しました', items: [
+    '履歴の行を軽く押したときの案内を、「長押しで編集」にしました'
+  ] },
   { version: '2026-12-05-5', title: '履歴の記録は、長押しで直します', items: [
     '履歴の行は、長押しすると「記録を直す」が開きます。軽く触れただけでは開きません',
     '記録を直す画面: 「更新」と「削除」の間の隙間をなくして、すぐ下に並べました'
