@@ -4117,8 +4117,9 @@ function renderDashboard() {
       ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
         '<div class="pl-note">収入・支出の合計と、カテゴリごとの内訳は、' + (IS_PERSONAL ? '月が終わると、ここで確認できます。' : '月末の精算が終わると、ここで確認できます。') + '前の月の分は、上で月を選ぶと見られます。</div>' +
         '<button type="button" class="btn" id="goHome" style="margin-top:12px;">ホームで見る</button></div>'
-      : '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>') +
-    (closed && budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
+      : '') +
+    // 確定した月: 合計は上の「予算の結果」だけにする(ここに「生活費 超過」を並べると、お小遣いを含む別の数え方で額が食い違う)。残すのはカテゴリごとの内訳
+    (closed && budgetCardsHtml ? '<div class="section-label"><span>' + plMonthName(month) + 'のカテゴリごとの内訳' + (IS_PERSONAL ? '' : '(お小遣いは、上の「予算の結果」に入りません)') + '</span></div><div class="list blist" style="margin-top:0;">' + budgetCardsHtml + '</div>' : '') +
     (closed ? '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' : '') +
     (closed && (a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
@@ -4184,8 +4185,11 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-1';
+var APP_VERSION = '2026-12-05-2';
 var CHANGELOG = [
+  { version: '2026-12-05-2', title: '資産の画面の「予算」の合計をなくしました', items: [
+    '精算が終わった月に、「予算の結果」と「予算」の2か所に、違う超過額が出ていました(「予算」のほうは、お小遣いも入れた数え方でした)。合計は「予算の結果」だけにして、下にはカテゴリごとの内訳だけを残しました'
+  ] },
   { version: '2026-12-05-1', title: '「使った額」は、ホームの数字ひとつにしました', items: [
     '資産の画面: 月末の精算が終わるまで、その月の「収入」「支出全体」などは出しません(途中の数字で、ホームと違う額が並んでいました)。精算が終わった月は、今までどおり出ます',
     '履歴の画面: 上の大きな数字を、金額の合計から「入力した記録の件数」に変えました。今月使った額は、ホームの「使用」で見てください'
