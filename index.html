@@ -2451,8 +2451,8 @@ function renderHistory() {
   document.getElementById('app').innerHTML =
     '<div class="hero short">' +
       heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect', '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>') +
-      '<div class="hcard"><div class="cap">使用金額' + (HIST_FILTER ? '(' + escapeHtml(HIST_FILTER) + ')' : '') + '</div>' + bigYen(total) +
-      '<div class="saved num">' + entries.length + '件</div></div>' +
+      '<div class="hcard"><div class="cap">入力した記録' + (HIST_FILTER ? '(' + escapeHtml(HIST_FILTER) + ')' : '') + '</div>' +
+      '<div class="big num"><span>' + entries.length + '</span><small>件</small></div></div>' +
     '</div>' +
     (cats.length > 1 ? '<div class="filters"><button type="button" class="fchip' + (HIST_FILTER ? '' : ' on') + '" data-filter="">すべて</button>' +
       cats.map(function(n) {
@@ -4094,7 +4094,7 @@ function renderDashboard() {
     accHtml += accRow(st[0], st[1], pa.name, pa.monthlyTransfer ? '+' + fmtYen(pa.monthlyTransfer) + ' / 月' : '', purposeBalanceAtMonthEnd(a, pa, month));
   });
   (a.accounts || []).forEach(function(acc) {
-    if (acc.type === 'card') accHtml += accRow('card', '#FB923C', acc.name, 'この月の利用額', -cardCycleTotal(a, acc.id, month));
+    if (acc.type === 'card' && closed) accHtml += accRow('card', '#FB923C', acc.name, 'この月の利用額', -cardCycleTotal(a, acc.id, month));
   });
   function tile2(iconName, color, label, value) {
     return '<div class="tile2"><div class="h">' + tintIcon(iconName, color, 16, 'qi') + label + '</div><div class="v num">' + value + '</div></div>';
@@ -4104,22 +4104,23 @@ function renderDashboard() {
     '<div class="hero">' +
       heroTopHtml(months.slice().reverse(), month, 'dashMonthSelect', '<button type="button" class="round-btn" id="dashRefreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>') +
       '<div class="hcard' + (spark ? ' has-spark' : '') + '"><div class="cap">純資産</div>' + bigYen(nw.total, nw.total < 0 ? 'neg' : '') +
-      (delta === null ? '' : '<div class="chg"><span class="num"><span style="display:inline-flex; transform:rotate(' + (delta >= 0 ? '-45' : '45') + 'deg);">' + icon('arrow', 13, 2.4) + '</span>' + signedYen(delta) + '</span></div>') +
+      (delta === null || !closed ? '' : '<div class="chg"><span class="num"><span style="display:inline-flex; transform:rotate(' + (delta >= 0 ? '-45' : '45') + 'deg);">' + icon('arrow', 13, 2.4) + '</span>' + signedYen(delta) + '</span></div>') +
       spark + '</div>' +
     '</div>' +
-    '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体', fmtYen(t.totalSpend)) + '</div>' +
+    // 確定するまで、その月の収入・支出・増減は出さない(PCに取り込んだ分しか入らず、ホームと違う額が並んで迷うため)
+    (closed ? '<div class="tiles">' + tile2('down', '#34D399', '収入', fmtYen(t.totalIncome)) + tile2('up', '#FB923C', '支出全体', fmtYen(t.totalSpend)) + '</div>' : '') +
     pledgeCardsHtml(a, month, t) + debtCardHtml(a) +
     (accHtml ? '<div class="list">' + accHtml + '</div>' : '') +
     '<div class="card"><h2>純資産の推移</h2>' + netWorthChartSvg(a, months) + '</div>' +
     // 結果が確定するまで、内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。確定した月は、振り返りとしてここに出す
     (!closed
       ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
-        '<div class="pl-note">カテゴリごとの内訳は、' + (IS_PERSONAL ? '月が終わると、ここで確認できます。' : '月末の精算が終わると、ここで確認できます。') + '前の月の分は、上で月を選ぶと見られます。</div>' +
+        '<div class="pl-note">収入・支出の合計と、カテゴリごとの内訳は、' + (IS_PERSONAL ? '月が終わると、ここで確認できます。' : '月末の精算が終わると、ここで確認できます。') + '前の月の分は、上で月を選ぶと見られます。</div>' +
         '<button type="button" class="btn" id="goHome" style="margin-top:12px;">ホームで見る</button></div>'
       : '<div class="card"><h2>予算(' + month + ')</h2>' + budgetHtml + '</div>') +
     (closed && budgetCardsHtml ? '<div class="list blist">' + budgetCardsHtml + '</div>' : '') +
-    '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' +
-    ((a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
+    (closed ? '<div class="card"><h2>収入(' + month + ')</h2>' + incomeHtml + '</div>' : '') +
+    (closed && (a.purposeAccounts || []).length ? '<div class="card"><h2>銀行口座の増減(' + month + ')</h2>' + purposeDashHtml(a, month) + '</div>' : '') +
     '<div class="card"><h2>クレジットカード引落とし予定(' + month + ')</h2>' + cardHtml + '</div>' +
     '<div class="section-label"><span>PCアプリで最後に保存: ' + escapeHtml(formatSavedAt(DASH.savedAt) || '不明') + '(取込・分類はPCで行います)</span></div>';
 
@@ -4183,8 +4184,12 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-04-1';
+var APP_VERSION = '2026-12-05-1';
 var CHANGELOG = [
+  { version: '2026-12-05-1', title: '「使った額」は、ホームの数字ひとつにしました', items: [
+    '資産の画面: 月末の精算が終わるまで、その月の「収入」「支出全体」などは出しません(途中の数字で、ホームと違う額が並んでいました)。精算が終わった月は、今までどおり出ます',
+    '履歴の画面: 上の大きな数字を、金額の合計から「入力した記録の件数」に変えました。今月使った額は、ホームの「使用」で見てください'
+  ] },
   { version: '2026-12-04-1', title: '支払い方法は毎回「カード」から。細かい表示も直しました', items: [
     '記録の画面の支払い方法は、前回のものを引き継がず、毎回いちばん上(カード)が選ばれた状態で開きます。現金のときだけ選び直してください',
     '画面を送ったとき、中身の文字が時計や電池の表示に重ならないよう、上をぼかしました',
