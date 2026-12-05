@@ -330,6 +330,23 @@
   .toast { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 36;
     background: var(--navy); color: var(--bg); border-radius: 16px; padding: 12px 16px; font-size: 13px; font-weight: 600; line-height: 1.6; box-shadow: var(--shadow); }
   .toast[hidden] { display: none; }
+  .toast:has(#toastUndo) { display: flex; align-items: center; justify-content: space-between; gap: 12px; text-align: left; }
+  .toast[hidden]:has(#toastUndo) { display: none; }
+  #toastUndo { flex: none; border: 0; border-radius: 999px; padding: 7px 14px; font: inherit; font-weight: 700; background: rgba(255,255,255,.22); color: inherit; }
+  /* 履歴でまとめて消す: 右上の丸いボタンで入り、行の左に小さな丸、下に細い帯 */
+  .round-btn.on { background: var(--tab-on); border-color: var(--tab-on); color: #fff; }
+  .lrow.sel { grid-template-columns: 20px 40px 1fr auto; }
+  .lrow .pickc { width: 20px; height: 20px; border-radius: 50%; border: 1.5px solid var(--muted); opacity: .55; display: grid; place-items: center; }
+  .lrow .pickc svg { opacity: 0; }
+  .lrow.picked .pickc { border-color: var(--tab-on); background: var(--tab-on); opacity: 1; }
+  .lrow.picked .pickc svg { opacity: 1; }
+  #selBar { position: fixed; left: 50%; transform: translateX(-50%); width: calc(100% - 32px); max-width: 448px; bottom: calc(88px + env(safe-area-inset-bottom)); z-index: 30;
+    display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 999px; background: var(--navy); color: var(--bg); font-size: 13px; font-weight: 600; box-shadow: var(--shadow); }
+  #selBar #selInfo { flex: 1; min-width: 0; }
+  #selBar button { border: 0; font: inherit; color: inherit; }
+  #selCancel { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; padding: 0; background: rgba(127,137,170,.25); }
+  #selDelete { border-radius: 999px; padding: 7px 16px; background: var(--bad); color: #fff !important; font-weight: 700; }
+  #selDelete:disabled { background: rgba(127,137,170,.25); color: inherit !important; opacity: .6; }
   .whats-new { position: fixed; inset: 0; z-index: 50; background: var(--dim); display: flex; align-items: center; justify-content: center; padding: 20px; }
   .whats-new .card { margin: 0; width: 100%; max-width: 440px; max-height: 80vh; overflow-y: auto; overscroll-behavior: contain; padding-top: 0; }
   .whats-new .wn-head { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 0 6px; background: var(--white); }
@@ -1109,6 +1126,7 @@ function queueOp(type, id, rec) {
   var saved = loadPending().some(function(o) { return o.opId === op.opId; });
   if (!saved) throw new Error('端末に保存できませんでした。もう一度お試しください。');
   STATE.log = applyOps(STATE.log, [op]).log;
+  return op.opId;
 }
 
 function buildRecord(entry, id, amount) {
@@ -1861,6 +1879,7 @@ var ICONS = {
   arrow: '<path d="M5 12h14M13 6l6 6-6 6"/>',
   refresh: '<path d="M20 12a8 8 0 1 1-2.300-5.600M20 4v5h-5"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  pick: '<circle cx="12" cy="12" r="8.5"/><path d="M8.300 12.300l2.600 2.600 4.800-5.200"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6l1.4 1.4M17 17l1.4 1.4M5.6 18.4L7 17M17 7l1.4-1.4"/>',
   moon: '<path d="M19 14.5A8 8 0 0 1 9.5 5a7 7 0 1 0 9.5 9.5z"/>',
   phone: '<rect x="7" y="3" width="10" height="18" rx="2.5"/><path d="M11 18h2"/>',
@@ -2441,6 +2460,51 @@ function homeChart(byDay, month, totalBudget, isCurrentMonth, prevByDay) {
 }
 
 /* ---------- 履歴 ---------- */
+var HIST_SELECT = null; // まとめて消すために選んでいる間だけ、{ 記録のid: true }
+var PICK_CHECK = '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+
+/* 記録を消して、数秒だけ「元に戻す」を出す。
+   消す操作はすぐ端末に保存する(閉じても消えたまま)。ドライブへ送るのは、「元に戻す」が消えてから。
+   戻すとき: まだ送っていなければ、消す操作を取り下げる。もう送っていたら、同じ記録を足し直す */
+var undoTimer = null;
+function deleteWithUndo(ids) {
+  var recs = [], opIds = [];
+  try {
+    ids.forEach(function(id) {
+      var rec = STATE.log.find(function(e) { return e.id === id; });
+      if (!rec) return;
+      opIds.push(queueOp('delete', id));
+      recs.push(rec);
+    });
+  } catch (err) { alert(err.message || String(err)); }
+  render();
+  if (!recs.length) return;
+  var el = document.getElementById('toast');
+  clearTimeout(toastTimer); clearTimeout(undoTimer);
+  el.style.background = ''; el.style.color = '';
+  el.innerHTML = '<span>' + (recs.length > 1 ? recs.length + '件を削除しました' : '削除しました') + '</span><button type="button" id="toastUndo">元に戻す</button>';
+  el.hidden = false;
+  var done = function() { clearTimeout(undoTimer); undoTimer = null; if (document.getElementById('toastUndo')) el.hidden = true; flushPending({ allowLogin: true }); };
+  undoTimer = setTimeout(done, 6000);
+  document.getElementById('toastUndo').addEventListener('click', function() {
+    clearTimeout(undoTimer); undoTimer = null;
+    el.hidden = true;
+    try {
+      var pend = loadPending();
+      var waiting = !flushBusy && opIds.every(function(o) { return pend.some(function(x) { return x.opId === o; }); });
+      if (waiting) {
+        savePending(pend.filter(function(x) { return opIds.indexOf(x.opId) === -1; }));
+        STATE.log = applyOps(STATE.log, recs.map(function(r) { return { type: 'add', id: r.id, rec: r }; })).log;
+      } else {
+        recs.forEach(function(r) { queueOp('add', r.id, r); });
+      }
+      render();
+      showToast('元に戻しました');
+    } catch (err) { alert(err.message || String(err)); }
+    flushPending({ allowLogin: true });
+  });
+}
+
 function renderHistory() {
   var config = STATE.config, log = STATE.log;
   var weeklyNames = {};
@@ -2473,7 +2537,9 @@ function renderHistory() {
         if (e.riceAmount) sub.push('<span>お米 ' + fmtYen(e.riceAmount) + '</span>');
         if (weeklyNames[e.category]) sub.push('<span style="color:var(--tab-on);">' + escapeHtml(weekRangeShort(budgetWeekMonday(e))) + '分</span>');
         if (fund) sub.push('<span class="tag' + (isFundMoved(e) ? ' done' : '') + '">' + icon('swap', 11, 2.2) + escapeHtml(fund) + (isFundMoved(e) ? '・済' : '') + '</span>');
-        return '<div class="lrow tap" data-edit="' + escapeHtml(e.id) + '">' + catIcon(e.category, 18) +
+        var picked = HIST_SELECT && HIST_SELECT[e.id];
+        return '<div class="lrow tap' + (HIST_SELECT ? ' sel' : '') + (picked ? ' picked' : '') + '" data-edit="' + escapeHtml(e.id) + '" data-amount="' + (Number(e.amount) || 0) + '">' +
+          (HIST_SELECT ? '<span class="pickc">' + PICK_CHECK + '</span>' : '') + catIcon(e.category, 18) +
           '<div><div class="t1">' + escapeHtml(e.memo || e.category) + '</div><div class="t2">' + sub.join('') + '</div></div>' +
           '<div class="am num">' + fmtYen(e.amount) + '</div></div>';
       }).join('') + '</div>';
@@ -2481,7 +2547,8 @@ function renderHistory() {
 
   document.getElementById('app').innerHTML =
     '<div class="hero short">' +
-      heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect', '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>') +
+      heroTopHtml(logMonths(), SELECTED_MONTH, 'monthSelect', '<button type="button" class="round-btn" id="refreshBtn" aria-label="更新">' + icon('refresh', 19) + '</button>' +
+        (entries.length ? '<button type="button" class="round-btn' + (HIST_SELECT ? ' on' : '') + '" id="histSelect" aria-label="' + (HIST_SELECT ? '選択をやめる' : '選択して削除') + '">' + icon('pick', 20) + '</button>' : '')) +
       '<div class="hcard"><div class="cap">入力した記録' + (HIST_FILTER ? '(' + escapeHtml(HIST_FILTER) + ')' : '') + '</div>' +
       '<div class="big num"><span>' + entries.length + '</span><small>件</small></div></div>' +
     '</div>' +
@@ -2489,7 +2556,8 @@ function renderHistory() {
       cats.map(function(n) {
         return '<button type="button" class="fchip' + (HIST_FILTER === n ? ' on' : '') + '" data-filter="' + escapeHtml(n) + '"><span style="color:' + (HIST_FILTER === n ? '#fff' : catStyle(n)[1]) + ';">' + icon(catStyle(n)[0], 14) + '</span>' + escapeHtml(n) + '</button>';
       }).join('') + '</div>' : '') +
-    (listHtml || '<div class="card"><div class="empty-note">この月の入力はまだありません</div></div>');
+    (listHtml || '<div class="card"><div class="empty-note">この月の入力はまだありません</div></div>') +
+    (HIST_SELECT ? '<div style="height:64px;"></div><div id="selBar"><button type="button" id="selCancel" aria-label="選択をやめる">' + icon('close', 15, 2.2) + '</button><span id="selInfo" class="num"></span><button type="button" id="selDelete">削除</button></div>' : '');
 
   document.getElementById('monthSelect').addEventListener('change', function() {
     SELECTED_MONTH = this.value;
@@ -2501,10 +2569,45 @@ function renderHistory() {
   document.querySelectorAll('#app [data-filter]').forEach(function(b) {
     b.addEventListener('click', function() { HIST_FILTER = b.dataset.filter; renderHistory(); });
   });
-  // 記録を直すのは、長押し(軽く触れただけで開かないように)。軽く押したときは、やり方を知らせる
-  document.querySelectorAll('#app [data-edit]').forEach(function(row) {
-    bindLongPress(row, function() { openInput(row.dataset.edit); });
-  });
+  var selBtn = document.getElementById('histSelect');
+  if (selBtn) selBtn.addEventListener('click', function() { HIST_SELECT = HIST_SELECT ? null : {}; renderHistory(); });
+  if (HIST_SELECT) {
+    // まとめて消す: 行を押して選ぶ(今出ている行だけ)。下のボタンに、件数を出す
+    var shown = {};
+    entries.forEach(function(e) { shown[e.id] = true; });
+    Object.keys(HIST_SELECT).forEach(function(id) { if (!shown[id]) delete HIST_SELECT[id]; });
+    var pickedSum = function() {
+      var sum = 0;
+      document.querySelectorAll('#app .lrow.picked').forEach(function(r) { sum += Number(r.dataset.amount) || 0; });
+      return sum;
+    };
+    var syncSel = function() {
+      var n = Object.keys(HIST_SELECT).length;
+      document.getElementById('selInfo').textContent = n ? n + '件 ・ ' + fmtYen(pickedSum()) : '記録を選択';
+      document.getElementById('selDelete').disabled = !n;
+    };
+    document.getElementById('selCancel').addEventListener('click', function() { HIST_SELECT = null; renderHistory(); });
+    syncSel();
+    document.querySelectorAll('#app [data-edit]').forEach(function(row) {
+      row.addEventListener('click', function() {
+        var id = row.dataset.edit;
+        if (HIST_SELECT[id]) delete HIST_SELECT[id]; else HIST_SELECT[id] = true;
+        row.classList.toggle('picked', !!HIST_SELECT[id]);
+        syncSel();
+      });
+    });
+    document.getElementById('selDelete').addEventListener('click', function() {
+      var ids = Object.keys(HIST_SELECT), sum = pickedSum();
+      if (!ids.length || !confirm(ids.length + '件(合計 ' + fmtYen(sum) + ')を削除しますか?')) return;
+      HIST_SELECT = null;
+      deleteWithUndo(ids);
+    });
+  } else {
+    // 記録を直すのは、長押し(軽く触れただけで開かないように)。軽く押したときは、やり方を知らせる
+    document.querySelectorAll('#app [data-edit]').forEach(function(row) {
+      bindLongPress(row, function() { openInput(row.dataset.edit); });
+    });
+  }
   enterFx();
 }
 
@@ -3240,7 +3343,7 @@ function bindLongPress(el, fn) {
       timer = null; fired = true; el.classList.remove('pressing');
       document.dispatchEvent(new Event('kakei-longpress'));
       fn();
-    }, 450);
+    }, 300);
   });
   el.addEventListener('pointermove', function(e) { if (timer && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) stop(); });
   ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n) { el.addEventListener(n, stop); });
@@ -3256,11 +3359,8 @@ function cancelEdit() { closeSheet(); }
 async function onDelete(id) {
   if (!id || !confirm('この記録を削除しますか?')) return;
   try {
-    deleteEntry(id);
     closeSheet();
-    render();
-    showToast('削除しました');
-    flushPending({ allowLogin: true });
+    deleteWithUndo([id]);
   } catch (err) {
     alert(err.message || String(err));
   }
@@ -3392,6 +3492,7 @@ document.addEventListener('click', function(e) {
 window.addEventListener('scroll', hideTip, true);
 
 function switchView(view) {
+  HIST_SELECT = null;
   VIEW = view;
   ENTER = true;
   document.querySelectorAll('#tabs button[data-view]').forEach(function(b) {
@@ -4344,8 +4445,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-6';
+var APP_VERSION = '2026-12-05-7';
 var CHANGELOG = [
+  { version: '2026-12-05-7', title: '履歴で、まとめて削除できます', items: [
+    '履歴の右上の、丸にチェックのボタンを押すと、行を押して選べます。下の「削除」で、まとめて消します',
+    '削除したあと、数秒だけ「元に戻す」が出ます(1件の削除でも出ます)',
+    '長押しで編集が開くまでの時間を、短くしました'
+  ] },
   { version: '2026-12-05-6', title: '履歴の案内の言葉を直しました', items: [
     '履歴の行を軽く押したときの案内を、「長押しで編集」にしました'
   ] },
