@@ -244,6 +244,9 @@
     background: linear-gradient(to bottom, transparent, var(--white) 16px); }
   .sheet.kb .submit-bar { padding-bottom: 10px; }
   .submit-bar button.btn { margin-top: 0; }
+  /* 「削除」は「更新」のすぐ下に(間に、下の余白ぶんの隙間が空いていた) */
+  #deleteBtn { position: relative; z-index: 4; margin-top: calc(-4px - env(safe-area-inset-bottom)); }
+  .sheet.kb #deleteBtn { margin-top: 0; }
   .ctx { background: var(--gray-soft); border-radius: 18px; padding: 11px 14px; margin-top: 8px; }
   .ctx .t { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
   .ctx .who { display: flex; align-items: center; gap: 9px; font-size: 14px; font-weight: 600; }
@@ -292,7 +295,6 @@
   button.btn:disabled { opacity: 0.5; }
   button.btn.ghost { background: var(--gray-soft); color: var(--navy); box-shadow: none; margin-top: 8px; }
   button.btn.danger { background: var(--bad-soft); color: var(--bad); box-shadow: none; margin-top: 8px; }
-  #deleteBtn { margin-top: 30px; } /* 「更新」と押し間違えないように離す */
   .msg { font-size: 13px; margin-top: 10px; padding: 10px 12px; border-radius: 12px; display: none; }
   .msg.ok { display: block; background: var(--good-soft); color: var(--good); }
   .msg.err { display: block; background: var(--bad-soft); color: var(--bad); }
@@ -414,6 +416,8 @@
   .why p:first-child { margin-top: 0; }
   .list > .why { margin: 0 0 8px; }
   /* 言葉の説明: 点線の下線の付いた言葉を押すと、小さな吹き出しが出る(画面に文字を増やさない) */
+  .lrow.tap { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; transition: transform .15s, opacity .15s; }
+  .lrow.tap.pressing { transform: scale(.975); opacity: .7; }
   .term { text-decoration: underline dotted; text-decoration-thickness: 1px; text-underline-offset: 3px; cursor: pointer; }
   #tip { position: fixed; z-index: 90; max-width: min(300px, calc(100vw - 24px)); padding: 10px 13px; border-radius: 14px; background: #1F2540; color: #fff; font-size: 12.5px; line-height: 1.6; box-shadow: 0 10px 30px rgba(0,0,0,.35); }
   .pl-cut { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-top: 1px solid var(--border); }
@@ -2497,8 +2501,9 @@ function renderHistory() {
   document.querySelectorAll('#app [data-filter]').forEach(function(b) {
     b.addEventListener('click', function() { HIST_FILTER = b.dataset.filter; renderHistory(); });
   });
+  // 記録を直すのは、長押し(軽く触れただけで開かないように)。軽く押したときは、やり方を知らせる
   document.querySelectorAll('#app [data-edit]').forEach(function(row) {
-    row.addEventListener('click', function() { openInput(row.dataset.edit); });
+    bindLongPress(row, function() { openInput(row.dataset.edit); });
   });
   enterFx();
 }
@@ -3224,6 +3229,27 @@ function openInput(editId) {
   }
 }
 
+/* 長押しで fn。指が動いたら(画面を送る動き)やめる。軽く押しただけのときは、やり方を小さく知らせる */
+function bindLongPress(el, fn) {
+  var timer = null, fired = false, x = 0, y = 0;
+  function stop() { clearTimeout(timer); timer = null; el.classList.remove('pressing'); }
+  el.addEventListener('pointerdown', function(e) {
+    fired = false; x = e.clientX; y = e.clientY;
+    el.classList.add('pressing');
+    timer = setTimeout(function() {
+      timer = null; fired = true; el.classList.remove('pressing');
+      document.dispatchEvent(new Event('kakei-longpress'));
+      fn();
+    }, 450);
+  });
+  el.addEventListener('pointermove', function(e) { if (timer && Math.abs(e.clientX - x) + Math.abs(e.clientY - y) > 10) stop(); });
+  ['pointerup', 'pointercancel', 'pointerleave'].forEach(function(n) { el.addEventListener(n, stop); });
+  el.addEventListener('contextmenu', function(e) { e.preventDefault(); });
+  el.addEventListener('click', function(e) {
+    if (fired) { fired = false; e.preventDefault(); e.stopPropagation(); return; }
+    showToast('長押しで直せます');
+  });
+}
 function startEdit(id) { openInput(id); }
 function cancelEdit() { closeSheet(); }
 
@@ -4318,12 +4344,16 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-4';
+var APP_VERSION = '2026-12-05-5';
 var CHANGELOG = [
+  { version: '2026-12-05-5', title: '履歴の記録は、長押しで直します', items: [
+    '履歴の行は、長押しすると「記録を直す」が開きます。軽く触れただけでは開きません',
+    '記録を直す画面: 「更新」と「削除」の間の隙間をなくして、すぐ下に並べました'
+  ] },
   { version: '2026-12-05-4', title: '説明を短くしました。言葉の説明も出せます', items: [
     '「i」の印を押すと出る説明を、短くしました',
     '点線の下線が付いた言葉(「カード明細 ○日まで」「お米の残り」「精算」など)を押すと、その言葉の説明が小さく出ます。ほかの場所を押すと消えます',
-    '記録を直す画面: 「削除」を「更新」から離しました'
+    '記録を直す画面: 「削除」を「更新」から離しました(次の版で、すぐ下に並べ直しました)'
   ] },
   { version: '2026-12-05-3', title: '数字の出し方が、その場で見られます', items: [
     '数字の名前の横に、小さな「i」の印を付けました。押すと、その数字の出し方(式と説明)がすぐ下に開きます。もう一度押すと閉じます',
