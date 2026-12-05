@@ -90,6 +90,8 @@
   .hero .chg > span { display: inline-flex; align-items: center; gap: 5px; background: var(--inset); border-radius: 999px; padding: 4px 12px; font-size: 13px; font-weight: 600; }
   .hero .saved { font-size: 11px; color: var(--muted); margin-top: 8px; }
   .spark { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 70px; pointer-events: none; }
+  .spark.nwc { height: auto; pointer-events: auto; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+  .hcard.has-spark:has(.nwc) { padding-bottom: 104px; }
   /* ホームのグラフ(この月の使用額の積み上がり)。指でなぞると、その日までの額が下に出る */
   .hchart { margin: 12px -22px 0; touch-action: pan-y; }
   .hchart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -2631,7 +2633,7 @@ function renderSettings() {
     '<div class="section-label"><span>画面の色</span></div>' +
     '<div class="sgrp">' + seg('theme', [['auto', 'phone', '自動'], ['light', 'sun', 'ホワイト'], ['dark', 'moon', 'ブラック']], theme) +
       '<div style="font-size:12px; color:var(--muted); padding:0 4px 12px;">「自動」は、iPhoneの設定(ライト/ダーク)に合わせて切り替わります</div></div>' +
-    (mail ? '<div class="section-label"><span>上の「個人」のボタンに出す名前</span></div><div class="sgrp"><button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '名前</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button></div>' : '') +
+    (mail ? '<div class="section-label"><span>「個人」の表示名</span></div><div class="sgrp"><button type="button" class="srow" id="nameBtn"><span class="l">' + icon('user', 20) + '表示名</span><span class="r">' + escapeHtml(displayName() || '未設定') + icon('arrow', 14) + '</span></button></div>' : '') +
     (IS_PERSONAL ? catSettingsHtml() : '') +
     '<div class="section-label"><span>アプリ</span></div>' +
     '<div class="sgrp">' +
@@ -4035,7 +4037,7 @@ function debtCardHtml(a) {
 function plCompare(o) {
   var r = o.rem, p = o.prev, main = "", cap = "", line = "", good = false;
   if (o.ongoing) {
-    if (r < 0 || p === null) return { box: r >= 0 && o.prevWait ? '<div class="gain aim"><div class="g-cap">先月の結果は、PCアプリで精算を済ませると出ます</div></div>' : "", line: "" };
+    if (r < 0 || p === null) return { box: r >= 0 && o.prevWait ? '<div class="gain aim"><div class="g-cap">先月の結果は、精算終了後に出ます</div></div>' : "", line: "" };
     if (p > 0) {
       cap = "先月は " + fmtYen(p) + (o.moved ? " 残して" : " 余りました") + (o.days === null ? (o.moved ? "、生活防衛資金に移しました" : "") : o.moved ? "、目標の達成が" + o.dayText + "早まりました" : "。生活防衛資金に移すと、目標の達成が" + o.dayText + "早まります");
       main = r > p ? "今月は、これより多く残せるか" : "今月も、残した分だけ達成が早まります";
@@ -4095,8 +4097,8 @@ function pledgeCardsHtml(a, month, t) {
     dayText: prevDays === null ? '' : prevDays < 1 ? '1日弱' : prevDays >= 60 ? '約' + (prevDays / 30.4).toFixed(1) + 'か月' : '約' + prevDays + '日', prevName: plMonthName(prevM) });
   var h = '<h2>' + plMonthName(month) + 'の予算の結果' + (ongoing ? '(月の途中)' : closed ? '' : '(精算待ち)') + (ongoing || closed ? whyI('pl') : '') + '</h2>';
   if (!ongoing && !closed) {
-    h += '<div class="pl-lead">最終結果は、PCアプリで精算を済ませると出ます</div>' +
-      '<div class="pl-note">PCアプリで明細を全部取り込み、精算を終えて結果を確定すると、ここで確認できます。それまでは数字が変わるため、出していません。</div>';
+    h += '<div class="pl-lead">最終結果は、精算終了後に出ます</div>' +
+      '<div class="pl-note">それまでは数字が変わるため、出していません。</div>';
   } else if (p.rem < 0) {
     var over = -p.rem, each = Math.ceil(over / people.length);
     var skip = rec.skip || {};
@@ -4283,11 +4285,25 @@ function renderDashboard() {
   var series = months.map(function(m) { return netWorthForMonth(a, m).total; });
   var spark = '';
   if (series.length > 1) {
-    var sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series);
+    // 線と、下に月の名前。なぞる(押す)と、その月の額が上に出る
+    var sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series), sN = series.length;
     if (sMax === sMin) sMax += 1;
-    var pts = series.map(function(v, i) { return (i * 390 / (series.length - 1)).toFixed(1) + ',' + (58 - (v - sMin) / (sMax - sMin) * 44).toFixed(1); });
-    spark = '<svg class="spark" viewBox="0 0 390 70" preserveAspectRatio="none"><path d="M' + pts.join(' L') + ' L390,70 L0,70 Z" style="fill:var(--blue-soft)"/>' +
-      '<path d="M' + pts.join(' L') + '" fill="none" style="stroke:var(--tab-on)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>';
+    var sx = function(i) { return 20 + i * 350 / (sN - 1); }, sy = function(v) { return 62 - (v - sMin) / (sMax - sMin) * 38; };
+    var line = 'M0,' + sy(series[0]).toFixed(1) + ' ' + series.map(function(v, i) { return 'L' + sx(i).toFixed(1) + ',' + sy(v).toFixed(1); }).join(' ') + ' L390,' + sy(series[sN - 1]).toFixed(1);
+    var every = Math.ceil(sN / 6), labels = '';
+    months.forEach(function(m, i) {
+      var lastPt = i === sN - 1;
+      if (lastPt || (i % every === 0 && (sN - 1 - i) * 350 / (sN - 1) >= 40)) {
+        labels += '<text x="' + sx(i).toFixed(1) + '" y="82" font-size="10" text-anchor="middle" style="fill:var(--muted)">' + (+m.slice(5, 7)) + '月</text>';
+      }
+    });
+    spark = '<svg class="spark nwc" id="nwChart" viewBox="0 0 390 90" role="img" aria-label="純資産の推移"><path d="' + line + ' L390,90 L0,90 Z" style="fill:var(--blue-soft)"/>' +
+      '<path d="' + line + '" fill="none" style="stroke:var(--tab-on)" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>' +
+      series.map(function(v, i) { return '<circle cx="' + sx(i).toFixed(1) + '" cy="' + sy(v).toFixed(1) + '" r="2.6" style="fill:var(--tab-on)"/>'; }).join('') +
+      labels +
+      '<line id="nwVl" y1="16" y2="70" style="stroke:var(--muted)" stroke-opacity=".5" stroke-width="1" visibility="hidden"/>' +
+      '<circle id="nwDt" r="5" style="fill:var(--tab-on)" stroke="#fff" stroke-width="2" visibility="hidden"/>' +
+      '<text id="nwTip" y="11" font-size="11" font-weight="600" style="fill:var(--navy)"></text></svg>';
   }
   // 口座と積立の残高
   // key と why(説明の箱)を渡すと、行を押したときに、その残高の出し方が下に開く
@@ -4381,7 +4397,7 @@ function renderDashboard() {
     // 結果が確定するまで、内訳はホームだけに出す(ここはPCに取り込んだ分しか入らず、ホームと違う残りが並ぶため)。確定した月は、振り返りとしてここに出す
     (!closed
       ? '<div class="card"><h2>予算(' + month + ')</h2><div class="pl-lead">' + (thisMonth ? '今月' : plMonthName(month)) + 'の残りは、ホームで見られます</div>' +
-        '<div class="pl-note">収入・支出の合計と、カテゴリごとの内訳は、' + (IS_PERSONAL ? '月が終わると、ここで確認できます。' : '月末の精算が終わると、ここで確認できます。') + '前の月の分は、上で月を選ぶと見られます。</div>' +
+        '<div class="pl-note">収入・支出の合計と内訳は、' + (IS_PERSONAL ? '月が終わると出ます。' : '精算終了後に出ます。') + '前の月は、上で月を選ぶと見られます。</div>' +
         '<button type="button" class="btn" id="goHome" style="margin-top:12px;">ホームで見る</button></div>'
       : '') +
     // 確定した月: 合計は上の「予算の結果」だけにする(ここに「生活費 超過」を並べると、お小遣いを含む別の数え方で額が食い違う)。残すのはカテゴリごとの内訳
@@ -4394,6 +4410,25 @@ function renderDashboard() {
 
   var goHome = document.getElementById('goHome');
   if (goHome) goHome.addEventListener('click', function() { SELECTED_MONTH = logMonths().indexOf(month) !== -1 ? month : localMonthKey(new Date()); switchView('input'); });
+  // 純資産のグラフ: 押した(なぞった)ところの月と額を出す。離しても、そのまま出しておく
+  var nwc = document.getElementById('nwChart');
+  if (nwc) {
+    var nwShow = function(e) {
+      var r = nwc.getBoundingClientRect(), n = series.length;
+      var i = Math.max(0, Math.min(n - 1, Math.round(((e.clientX - r.left) / r.width * 390 - 20) / (350 / (n - 1)))));
+      var cx = 20 + i * 350 / (n - 1), sMax = Math.max.apply(null, series), sMin = Math.min.apply(null, series);
+      if (sMax === sMin) sMax += 1;
+      var cy = 62 - (series[i] - sMin) / (sMax - sMin) * 38;
+      var dt = document.getElementById('nwDt'), vl = document.getElementById('nwVl'), tip = document.getElementById('nwTip');
+      dt.setAttribute('cx', cx); dt.setAttribute('cy', cy); dt.setAttribute('visibility', 'visible');
+      vl.setAttribute('x1', cx); vl.setAttribute('x2', cx); vl.setAttribute('visibility', 'visible');
+      tip.textContent = (+months[i].slice(5, 7)) + '月 ' + (series[i] < 0 ? '-' : '') + fmtYen(Math.abs(series[i]));
+      tip.setAttribute('text-anchor', cx > 290 ? 'end' : cx < 100 ? 'start' : 'middle');
+      tip.setAttribute('x', cx > 290 ? Math.min(cx + 30, 376) : cx < 100 ? Math.max(cx - 30, 14) : cx);
+    };
+    nwc.addEventListener('pointerdown', nwShow);
+    nwc.addEventListener('pointermove', function(e) { if (e.pointerType === 'mouse' && !e.buttons) return; nwShow(e); });
+  }
   document.getElementById('dashMonthSelect').addEventListener('change', function() {
     DASH.month = this.value;
     ENTER = true;
@@ -4452,8 +4487,13 @@ document.getElementById('tabAdd').addEventListener('click', function() {
      起動時と画面に戻ってきたときに version.json を確認する)
    - 新しい版で初めて開いたときに、前回見た版以降の更新内容を1回だけ表示する
    ============================================================ */
-var APP_VERSION = '2026-12-05-8';
+var APP_VERSION = '2026-12-05-9';
 var CHANGELOG = [
+  { version: '2026-12-05-9', title: '純資産のグラフに、月の名前と額', items: [
+    '資産の一番上のグラフに、月の名前を入れました。グラフを押す(なぞる)と、その月の額が出ます',
+    '精算の案内を「精算終了後に出ます」と短くしました',
+    '設定の見出しを「「個人」の表示名」に戻しました'
+  ] },
   { version: '2026-12-05-8', title: '初めてでも分かりやすいように、言葉を直しました', items: [
     'ホーム: 上の札は「12月の予算の残り」。グラフの色の線に「今月」。「先月の同じ日より」は「¥○ 多い/少ない」。「今週の残り・超過」は、押すと説明が出ます',
     'ホーム: 右上のベルを、振替のお知らせの印(件数つき)に変えました。予算のないカテゴリの札は「○○から払う」',
